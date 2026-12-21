@@ -24,7 +24,7 @@ import { createWardrobe } from './studio/wardrobe.js';
 import geometryUrl from './assets/geometrie.bin?url';
 import motionUrl from './assets/mouvements.bin?url';
 
-const TYPES = ['maillot', 'chemise'], PARTS = ['corps', 'second', 'manches', 'bas'];
+const TYPES = [...new Set(EXAMPLES.map((e) => e.design.type))], PARTS = ['corps', 'second', 'manches', 'bas'];
 const each = (make) => Object.fromEntries(TYPES.map((t) => [t, make(t)]));
 const pause = () => new Promise((r) => setTimeout(r, 0));
 const fetchBuffer = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`Un fichier du studio est introuvable (${r.status}).`); return r.arrayBuffer(); };
@@ -42,6 +42,16 @@ async function build({ canvas, emit }) {
   const [geo, motion, props] = await Promise.all([loadGeometry(geometryUrl), fetchBuffer(motionUrl), loadProps()]);
   emit('progress', 0.45); await pause();
   const clips = parseClips(motion), mannequin = createMannequin(geo), garments = each((t) => createGarment(t, geo.garments[t], mannequin));
+  // Les modèles absents du portant sont préparés à leur premier essayage.
+  for (const type of Object.keys(geo.garments)) {
+    if (garments[type]) continue;
+    Object.defineProperty(garments, type, { configurable: true, get() {
+      const garment = createGarment(type, geo.garments[type], mannequin);
+      scene.add(garment.group);
+      Object.defineProperty(garments, type, { value: garment, enumerable: true });
+      return garment;
+    } });
+  }
   emit('progress', 0.65); await pause();
   const shots = each((t) => snapshot(garments[t], mannequin));
   emit('progress', 0.85); await pause();
@@ -54,7 +64,7 @@ async function build({ canvas, emit }) {
 
 export async function createStudio({ canvas, store, emit, calm = false }) {
   const parts = await build({ canvas, emit });
-  const { renderer, scene, timeline, rig, mannequin, stage, hoop, rack } = parts;
+  const { renderer, scene, timeline, rig, mannequin, stage, hoop, rack, runway } = parts;
   // `override` : tenue prêtée à un export, sans toucher à la création en cours.
   let override = null, boost = false, size = { w: 1, h: 1 }, focus = null;
   const look = () => override ?? store.get();
@@ -68,6 +78,8 @@ export async function createStudio({ canvas, store, emit, calm = false }) {
     rig.track(null);
     const shot = { logo: 'logo', exemples: 'exemples', tenue: 'tenue', defile: 'tenue', accueil: 'accueil' }[step];
     rig.to(shot, { speed: 2 });
+    // Replacer la bobine avant que le fil commence à rejoindre la tenue.
+    stage.animate(0, step, runway.open, rig.camera, rig.camera.aspect);
     if (step === 'exemples') rack.prepare().catch(report);
     if (step === 'defile' || from === 'defile') show.perform(step === 'defile' ? store.get().animation : 'poser', step === 'defile');
     if (from === 'accueil') await wardrobe.showLogo({ play: step === 'logo' });
@@ -90,6 +102,7 @@ export async function createStudio({ canvas, store, emit, calm = false }) {
     if (['placements', 'logoId', 'tab', 'step'].some((k) => state[k] !== before[k])) wardrobe.refreshPlacements();
     if (state.set !== before.set) stage.setMood(state.set, timeline);
     if (state.skin !== before.skin) mannequin.setSkin(SKINS[state.skin].hex);
+    if (state.bijoux !== before.bijoux) mannequin.face.setJewelry(state.bijoux);
     if (state.hair !== before.hair) mannequin.face.setHair(state.hair);
     if (state.step !== before.step) enter(state.step, before.step).catch(report);
     else if (state.animation !== before.animation) { show.perform(state.animation, state.step === 'defile'); if (state.step === 'defile' && state.animation !== 'defiler') rig.to('tenue'); }
@@ -97,7 +110,7 @@ export async function createStudio({ canvas, store, emit, calm = false }) {
 
   // Gros plan sur l'aiguille au début, puis recul progressif.
   const frameHoop = () => {
-    if (!hoop.working || !hoop.threads || calm) return null;
+    if (store.get().step === 'accueil' || !hoop.working || !hoop.threads || calm) return null;
     const close = clamp(1 - hoop.progress * 9), { tip } = hoop, c = Math.cos(HOOP.turn), s = Math.sin(HOOP.turn);
     return { at: [lerp(HOOP.x, HOOP.x + tip.x * c + tip.z * s, close), lerp(HOOP.y, HOOP.y + tip.y, close), HOOP.z], h: lerp(2.3, 0.62, close), w: lerp(2.15, 0.6, close), az: HOOP.turn - 0.1 + close * 0.55, el: 0.03 + close * 0.12, speed: 3 };
   };
@@ -114,7 +127,10 @@ export async function createStudio({ canvas, store, emit, calm = false }) {
     const made = hoop.update(dt, boost);
     if (made) emit('points', made);
     rig.track(atHoop ? frameHoop() : step === 'exemples' ? frameRack() : null);
-    show.update(dt);
+    show.update(dt, !override && step === 'tenue');
+    // Les stations voisines ne doivent pas entrer dans le champ en vue de profil.
+    hoop.root.visible = atHoop || wardrobe.flying;
+    rack.root.visible = step === 'exemples';
     if (wardrobe.dressed && step !== 'exemples') wardrobe.garment.step(Math.min(dt, 1 / 30));
     wardrobe.update();
     const chosen = wardrobe.picked();
@@ -124,10 +140,12 @@ export async function createStudio({ canvas, store, emit, calm = false }) {
     light.set(...subject(step).map((v, i) => damp(light.getComponent(i), v, 3.4, dt)));
     stage.light(light.x, light.y, light.z);
     rig.update(dt, root.position);
+    stage.animate(calm ? 0 : dt, step, runway.open, rig.camera, rig.camera.aspect);
     show.gaze();
   }
 
   store.subscribe(react);
+  mannequin.face.setJewelry(store.get().bijoux);
   mannequin.setSkin(SKINS[store.get().skin].hex); mannequin.face.setHair(store.get().hair);
   wardrobe.refreshDesign();
   show.update(0.016); wardrobe.garment.reset();

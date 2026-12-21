@@ -1,16 +1,17 @@
 # Prêt-à-Vivre
 
-Un atelier en 3D où une entreprise voit son logo prendre vie sur une tenue. Le logo se brode fil par fil, se pose sur un maillot ou une chemise, puis un mannequin défile avec.
+Un atelier en 3D où une entreprise voit son logo prendre vie sur une tenue. Le logo se brode fil par fil, se pose sur l’un des cinq hauts, puis un mannequin défile avec.
 
 Tout se passe dans le navigateur : ni serveur, ni compte, et aucun fichier ne quitte l'appareil.
 
 ## Ce que l'on peut faire
 
 - **Logo** : importer un SVG, PNG, JPG ou WebP (8 Mo maximum), ou écrire un nom dans l'une des quatre polices. Il se brode point par point ou s'imprime à la raclette, avec une estimation du nombre de points machine.
-- **Tenue** : maillot ou chemise, douze couleurs de fil, motifs, nom et numéro sur le maillot. Le logo se pose au cœur, sur le torse, dans le dos, sur chaque manche et sur les deux pointes du col de la chemise, ou n'importe où d'un clic. On règle sa taille en centimètres, son inclinaison et sa position, jusqu'à six logos par tenue.
-- **Défilé** : marcher, tourner ou poser, trois décors, cinq teints, quatre coiffures. L'effet fenêtre déplace la perspective avec la souris, l'inclinaison du téléphone ou la tête, suivie par la caméra.
+- **Tenue** propose une chemise, un T-shirt à col rond, un polo, un maillot de sport et une tunique à col officier. Le mode « Rentré » ajuste le haut sous une ceinture de 32 mm. En mode « Sorti », choisissez un pantalon ou un short dans Style. Le maillot accepte aussi un nom et un numéro. Le logo se pose au cœur, sur le torse, dans le dos, sur chaque manche et sur les deux pointes du col de la chemise ou du polo, ou n'importe où d'un clic. On règle sa taille en centimètres, son inclinaison et sa position, jusqu'à six logos par tenue.
+- **Style** permet de comparer trois coupes, trois matières par modèle et trois finitions. La pose d’essayage écarte les bras à 20° pour dégager les manches et la taille. Le [rapport sur les proportions](reports/Proportions%20du%20mannequin%20de%20mode.md) explique les choix du studio. Le [comparatif des coupes](reports/Coupes%20et%20tenues%20professionnelles.md) rassemble les références de confection et les conseils d’essayage.
+- **Défilé** propose quatre mouvements dont la pose Catalogue, trois décors, cinq teints, quatre coiffures et des boucles d’oreilles facultatives. L'effet fenêtre déplace la perspective avec la souris, l'inclinaison du téléphone ou la tête, suivie par la caméra.
 - **Exemples** : cinq tenues prêtes à essayer sur un portant.
-- **Téléchargements**, pour sa création comme pour chaque exemple : image PNG (2160 × 2700), clip MP4 vertical, modèle 3D animé GLB et logo PNG transparent.
+- **Téléchargements** propose une fiche designer (PNG de 2000 × 2500 pixels), une image PNG (2160 × 2700), un clip MP4 vertical, un modèle 3D animé GLB et un logo PNG transparent. La fiche regroupe les vues orthographiques, deux détails, la palette et les marquages. Les dimensions restent indicatives.
 
 ## Lancer le projet
 

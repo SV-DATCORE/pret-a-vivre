@@ -32,7 +32,7 @@ await pull(m.heads[0], [m.heads[0][0] + 45, m.heads[0][1] + 10]); log.push(['ép
 await page.screenshot({ path: `${dir}/l2.png` });
 await chip('Torse'); await page.waitForTimeout(400); await chip('Torse');
 await press('Poser ailleurs'); await page.waitForTimeout(2400);
-m = await page.evaluate(() => { const { studio } = window, r = studio.rig; const { w, h } = studio.size(); for (let y = h * 0.62; y > 60; y -= 12) for (let x = w * 0.2; x < w * 0.7; x += 12) if (studio.pick.fabric(x, y)) return [x + 30, y - 20]; return null; });
+m = await page.evaluate(() => { const { studio } = window; const { w, h } = studio.size(); for (let y = h * 0.56; y > 60; y -= 12) for (let x = w * 0.2; x < w * 0.7; x += 12) if (studio.pick.fabric(x, y) && studio.pick.fabric(x + 30, y - 20)) return [x + 30, y - 20]; return null; });
 await page.mouse.click(...m); await page.waitForTimeout(500); log.push(['posé librement', m, await state()]);
 await page.screenshot({ path: `${dir}/l3.png` });
 await chip('Dos'); await page.waitForTimeout(2600);

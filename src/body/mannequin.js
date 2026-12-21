@@ -1,11 +1,14 @@
+import { MODELS, hemOf } from '../garment/models.js';
+import { createBelt } from './belt.js';
 // Assemble le squelette et les maillages, et pose les pieds au sol sans glissement.
 import { Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshPhysicalMaterial, Skeleton, SkinnedMesh, SphereGeometry, Vector2, Vector3 } from 'three';
+import { smoothstep } from '../core/sdf.js';
 import { createFace } from './head.js';
 import { humanize, level } from './proportions.js';
 import { BONES, BONE_INDEX, restPos } from './skeleton.js';
 
 // Repères de hauteur sur le corps réel : haut des chaussettes, ourlets, longueur de bras cachée par la manche.
-export const SOCK_TOP = level(0.4315), TUCK = { shorts: [level(0.826), 0], trousers: [level(0.765), 0.077] }, SLEEVE = { shorts: 0.1, trousers: 0.48 };
+export const SOCK_TOP = level(0.4315);
 // La cuisse s'arrête un peu au-dessus de l'ourlet du short : plus haut, rien ne peut percer sous le maillot.
 const THIGH_TOP = level(0.565) + 0.07;
 const CONTACTS = [
@@ -40,6 +43,23 @@ const blush = (skin) => {
   return material;
 };
 
+// Marquer le pli repassé du pantalon, un léger cassé devant la chaussure et un discret pli au creux du genou.
+// Le GLB et la scène utilisent la même géométrie, sans altérer le binaire partagé.
+export function tailorBottom(part, kind) {
+  if (kind === 'shorts') return part;
+  const position = part.position.slice();
+  for (let i = 0; i < position.length; i += 3) {
+    const x = Math.abs(position[i]), y = position[i + 1], z = position[i + 2];
+    const crease = Math.exp(-(((x - .10) / .013) ** 2)) * smoothstep(.90, .73, y);
+    const ankleEnv = Math.exp(-(((y - .185) / .062) ** 2));
+    const frontBreak = z > 0 ? 1.15 : .72;
+    const fold = (.0032 * Math.sin(y * 92 + x * 28) + .0014 * Math.sin(y * 145 - x * 18)) * ankleEnv * frontBreak;
+    const kneeBack = z < 0 ? .0016 * Math.sin(y * 115 + x * 16) * Math.exp(-(((y - .47) / .042) ** 2)) : 0;
+    position[i + 2] += Math.sign(z) * (.0078 * crease + fold + kneeBack) * smoothstep(.02, .05, Math.abs(z));
+  }
+  return { ...part, position, normal: null };
+}
+
 export function createMannequin(geo) {
   const root = new Group();
   root.name = 'mannequin';
@@ -54,7 +74,7 @@ export function createMannequin(geo) {
   root.updateMatrixWorld(true);
   const skeleton = new Skeleton(bones);
 
-  const skin = new MeshPhysicalMaterial({ color: '#8d5a3b', roughness: 0.52, sheen: 0.5, sheenRoughness: 0.45, sheenColor: new Color('#ffb48a') });
+  const skin = new MeshPhysicalMaterial({ color: '#8d5a3b', roughness: .62, sheen: .35, sheenRoughness: .55, sheenColor: new Color('#ffb48a') });
   const socks = { color: { value: new Color('#ffffff') }, on: { value: 1 } };
   const legs = skin.clone();
   legs.onBeforeCompile = (shader) => {
@@ -78,16 +98,17 @@ export function createMannequin(geo) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHigh = position.y; vAlong = dot(vec2(abs(position.x), position.y) - vec2(${shoulder[0].toFixed(4)}, ${shoulder[1].toFixed(4)}), vec2(${along.x.toFixed(4)}, ${along.y.toFixed(4)}));`)
       .replace('#include <common>', '#include <common>\nuniform float uSleeve;').replace('#include <project_vertex>', behind('1.0 - smoothstep(uSleeve - 0.03, uSleeve, vAlong)'));
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlong, vHigh; uniform float uSleeve, uReveal;')
-      .replace('#include <color_fragment>', 'if (vAlong > 0.0 && vAlong < uSleeve && vHigh < uReveal - 0.03) discard;');
+      .replace('#include <color_fragment>', 'if (vAlong < uSleeve && vHigh < uReveal - 0.03) discard;');
   };
   // Débardeur de cabine : visible seulement là où la tenue n'est pas encore tissée.
-  const trunk = skin.clone(), tuck = { value: new Vector2(...TUCK.shorts) };
+  const trunk = skin.clone(), tuck = { value: new Vector2(...hemOf({ type: 'maillot' })) };
   trunk.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uReveal: reveal, uTuck: tuck });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrunk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrunk = position;')
-      .replace('#include <project_vertex>', behind(`max(1.0 - smoothstep(${(OPENING - 0.03).toFixed(4)}, ${(OPENING - 0.01).toFixed(4)}, position.y), smoothstep(0.1, 0.13, abs(position.x)))`));
+      .replace('#include <project_vertex>', behind(`max(max(1.0 - smoothstep(${(OPENING - 0.03).toFixed(4)}, ${(OPENING - 0.01).toFixed(4)}, position.y), smoothstep(0.1, 0.13, abs(position.x))), step(position.z, 0.0) * (1.0 - smoothstep(${level(1.455).toFixed(4)}, ${level(1.475).toFixed(4)}, position.y)))`));
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrunk; uniform float uReveal; uniform vec2 uTuck;')
-      .replace('#include <color_fragment>', `if (vTrunk.y < uTuck.x + uTuck.y * min(1.0, vTrunk.x * vTrunk.x * 25.0) + 0.085) discard;
+      .replace('#include <color_fragment>', `if (abs(vTrunk.x) > .1 && vTrunk.y < uReveal - .03) discard;
+        if (vTrunk.y < uTuck.x + uTuck.y * min(1.0, vTrunk.x * vTrunk.x * 25.0) + 0.085) discard;
         float neckline = (vTrunk.z > 0.0 ? 1.43 : 1.47) + 6.0 * vTrunk.x * vTrunk.x;
         float vest = step(vTrunk.y, neckline) * step(uReveal - 0.03, vTrunk.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.87, 0.85, 0.8) * (0.93 + 0.07 * step(0.5, fract(vTrunk.x * 130.0))), vest);`)
@@ -95,16 +116,42 @@ export function createMannequin(geo) {
   };
   const shoe = new MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.6 });
   const sole = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.75 });
-  const cloth = new MeshPhysicalMaterial({ color: '#1b2a4a', side: DoubleSide, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.6 });
+  const cloth = new MeshPhysicalMaterial({ color: '#1b2a4a', side: DoubleSide, roughness: 0.87, specularIntensity: 0.24, sheen: 0.40, sheenRoughness: 0.62 });
+  const trousersOn = { value: 1 }, white = new Color('#ffffff');
 
   // Sous le haut, le bas s'efface vers l'intérieur : il ne doit jamais percer le tissu simulé.
+  // En surface, un sergé fin antialiasé et les coutures tailleur (ceinture montée, braguette, poches biais, côté).
   cloth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTuck: tuck });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uTuck; varying float vOver;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOver = position.y - uTuck.x - uTuck.y * min(1.0, position.x * position.x * 25.0); transformed -= objectNormal * smoothstep(-0.004, 0.034, vOver) * 0.034;')
+    Object.assign(shader.uniforms, { uTuck: tuck, uTrousers: trousersOn });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uTuck; varying float vOver; varying vec3 vBottom, vBottomN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBottom = position; vBottomN = normalize(objectNormal); vOver = position.y - uTuck.x - uTuck.y * min(1.0, position.x * position.x * 25.0); transformed -= objectNormal * smoothstep(-0.004, 0.034, vOver) * 0.034;')
       .replace('#include <project_vertex>', behind('smoothstep(-0.075, -0.035, vOver)'));
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOver;')
-      .replace('#include <color_fragment>', 'if (vOver > 0.1) discard;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uTuck; uniform float uTrousers; varying float vOver; varying vec3 vBottom, vBottomN; float gTwill = 0.0; float gSeam = 0.0;')
+      .replace('#include <color_fragment>', `if (vOver > 0.1) discard;
+        float uT = mix(vBottom.z, vBottom.x, smoothstep(0.35, 0.65, abs(vBottomN.z)));
+        float fw = max(length(vec2(dFdx(uT), dFdy(uT))), length(vec2(dFdx(vBottom.y), dFdy(vBottom.y))));
+        float fade = 1.0 - smoothstep(0.0009, 0.0038, fw);
+        float twill = sin((uT * 1.15 + vBottom.y * 0.95) * 1850.0) * 0.5 + 0.5;
+        float weft = sin(vBottom.y * 1650.0) * 0.5 + 0.5;
+        gTwill = ((twill * 0.72 + weft * 0.28) - 0.5) * fade;
+        float isT = step(0.5, uTrousers);
+        float wbSeam = exp(-pow((vBottom.y - 1.011) / 0.0014, 2.0)) * 0.13;
+        float topRim = smoothstep(1.040, 1.048, vBottom.y) * 0.14;
+        float tucked = step(1.08, uTuck.x);
+        float beltShadow = tucked * exp(-pow((vBottom.y - 1.014) / 0.011, 2.0)) * smoothstep(1.022, 1.010, vBottom.y) * 0.16;
+        float frontMask = smoothstep(0.05, 0.08, vBottom.z);
+        float flyY = smoothstep(0.870, 0.882, vBottom.y) * smoothstep(1.013, 1.008, vBottom.y);
+        float flyCurve = mix(0.0, 0.0175, smoothstep(0.872, 0.902, vBottom.y));
+        float flyLine = exp(-pow((vBottom.x - flyCurve) / 0.0013, 2.0)) * flyY * frontMask * 0.11;
+        float flyCenter = exp(-pow(vBottom.x / 0.0016, 2.0)) * smoothstep(0.875, 0.895, vBottom.y) * smoothstep(1.014, 1.008, vBottom.y) * frontMask * 0.12;
+        float pocketY = smoothstep(0.882, 0.894, vBottom.y) * smoothstep(1.011, 1.004, vBottom.y);
+        float pocketX = mix(0.194, 0.154, clamp((vBottom.y - 0.885) / 0.123, 0.0, 1.0));
+        float pocketLine = exp(-pow((abs(vBottom.x) - pocketX) / 0.0018, 2.0)) * pocketY * smoothstep(-0.005, 0.025, vBottom.z) * 0.13;
+        float sideLine = exp(-pow((vBottom.z + 0.008 * smoothstep(0.75, 1.02, vBottom.y)) / 0.0019, 2.0)) * smoothstep(0.72, 0.90, abs(vBottomN.x)) * 0.08;
+        float creaseLine = exp(-pow((abs(vBottom.x) - 0.10) / 0.006, 2.0)) * smoothstep(0.90, 0.74, vBottom.y) * smoothstep(0.04, 0.06, abs(vBottom.z)) * 0.035;
+        gSeam = isT * clamp(wbSeam + topRim + beltShadow + flyLine + flyCenter + pocketLine + sideLine, 0.0, 0.36);
+        diffuseColor.rgb *= (1.0 + gTwill * 0.065 + isT * creaseLine) * (1.0 - gSeam);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness - gTwill * 0.05 + gSeam * 0.12, 0.45, 1.0);');
   };
   const add = (part, material, name) => {
     const mesh = new SkinnedMesh(toGeometry(part), material);
@@ -118,7 +165,7 @@ export function createMannequin(geo) {
   const meshes = {
     torso: add(geo.body.torso, trunk, 'buste'), head: add(geo.body.head, blush(skin), 'tete'), arms: add(geo.body.arms, arms, 'bras'), hands: add(geo.body.hands, skin, 'mains'),
     legs: add(geo.body.legs, legs, 'jambes'), shoes: add(geo.body.shoes, shoe, 'chaussures'), soles: add(geo.body.soles, sole, 'semelles'),
-    shorts: add(geo.bottoms.shorts, cloth, 'short'), trousers: add(geo.bottoms.trousers, cloth, 'pantalon'),
+    shorts: add(tailorBottom(geo.bottoms.shorts, 'shorts'), cloth, 'short'), trousers: add(tailorBottom(geo.bottoms.trousers, 'trousers'), cloth, 'pantalon'),
   };
 
   // Rotule du poignet : elle comble le jour entre le bras et la main quand le poignet plie.
@@ -127,6 +174,8 @@ export function createMannequin(geo) {
   const face = createFace(geo.face);
   bones[BONE_INDEX.head].add(face.root);
 
+  const belt = createBelt();
+  bones[BONE_INDEX.hips].add(belt.root);
   const hipsRest = new Vector3(...restPos('hips'));
   const points = CONTACTS.map(() => new Vector3());
   let last = null;
@@ -155,12 +204,19 @@ export function createMannequin(geo) {
 
   return {
     root, bones, skeleton, meshes, face, apply, materials: { skin, arms, legs, shoe, sole, cloth }, socks,
-    setBottoms(kind) {
+    setBottoms(kind, design = { type: kind === 'shorts' ? 'maillot' : 'chemise' }) {
+      belt.update(design);
       meshes.shorts.visible = kind === 'shorts';
       meshes.trousers.visible = kind === 'trousers';
+      trousersOn.value = kind === 'trousers' ? 1 : 0;
+      cloth.roughness = kind === 'trousers' ? 0.87 : 0.84;
+      cloth.sheenColor.copy(cloth.color).lerp(white, 0.18);
       // Hauteur de l'ourlet du haut porté avec ce bas (et son arrondi sur les côtés).
-      tuck.value.set(...TUCK[kind]);
-      sleeve.value = SLEEVE[kind];
+      shoe.color.set(kind === 'shorts' ? '#f4f1ea' : '#43261d');
+      sole.color.set(kind === 'shorts' ? '#ffffff' : '#251b19');
+      shoe.roughness = kind === 'shorts' ? .62 : .34;
+      tuck.value.set(...hemOf(design));
+      sleeve.value = MODELS[design.type].sleeve;
       meshes.legs.visible = kind === 'shorts';
       socks.on.value = kind === 'shorts' ? 1 : 0;
     },

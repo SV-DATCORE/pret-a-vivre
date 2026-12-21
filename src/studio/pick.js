@@ -2,6 +2,7 @@
 import { Matrix4, Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { COLLAR_FOLD } from '../garment/atlas.js';
 import { fromLocal, regionAt, resolvePlacements, toLocal } from '../garment/design.js';
+import { WAIST } from '../garment/models.js';
 import { CORNERS } from './pins.js';
 
 const REACH = { mouse: 16, touch: 30 }, GRIP = 0.56, SNAP = 5, NUDGE_MARGIN = 0.001;
@@ -17,7 +18,15 @@ export function stretchTo([x, y], corner) {
 export function createPicker({ rig, wardrobe, rack, store, pins, size }) {
   const ray = new Raycaster(), ndc = new Vector2(), plane = new Plane(), hitPoint = new Vector3(), seen = new Vector3();
   const aim = (x, y) => { const { w, h } = size(); ndc.set((x / w) * 2 - 1, 1 - (y / h) * 2); ray.setFromCamera(ndc, rig.camera); };
-  const fabric = (x, y) => { aim(x, y); const [hit] = ray.intersectObjects(wardrobe.garment.cut, false), at = hit?.uv && [hit.uv.x, hit.uv.y]; return at && at[1] < COLLAR_FOLD ? at : null; };
+  // Le pan rentré sous la ceinture est masqué au rendu : on ignore ses faces au pointage.
+  const visible = (hit) => {
+    if (store.get().design.port !== 'rentre' || hit.object !== wardrobe.garment.mesh || !hit.face) return true;
+    const rest = hit.object.geometry.attributes.rest, { a, b, c } = hit.face;
+    const rx = (rest.getX(a) + rest.getX(b) + rest.getX(c)) / 3;
+    const ry = (rest.getY(a) + rest.getY(b) + rest.getY(c)) / 3;
+    return !(ry < WAIST && Math.abs(rx) < 0.26);
+  };
+  const fabric = (x, y) => { aim(x, y); const hit = ray.intersectObjects(wardrobe.garment.cut, false).find(visible), at = hit?.uv && [hit.uv.x, hit.uv.y]; return at && at[1] < COLLAR_FOLD ? at : null; };
   const spots = () => { const { design, placements } = store.get(); return resolvePlacements(design, placements); };
   const pinAt = (x, y, kind) => {
     const { w, h } = size(), reach = REACH[kind] ?? REACH.mouse;

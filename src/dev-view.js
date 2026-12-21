@@ -22,7 +22,7 @@ const geo = await loadGeometry(url);
 const man = createMannequin(geo); scene.add(man.root);
 const type = q.get('type') ?? 'maillot';
 const garment = createGarment(type, geo.garments[type], man); scene.add(garment.group);
-man.setBottoms(geo.garments[type].bottoms);
+man.setBottoms(geo.garments[type].bottoms, { type });
 garment.setDesign(type === 'maillot' ? { type, corps: '#e8412c', second: '#fff4e0', manches: '#e8412c', motif: 'rayures', numero: '10', nom: 'DATCORE', encre: '#101a33' } : { type, corps: '#f6f3ec', second: '#9db4e0', manches: '#f6f3ec', motif: 'uni' });
 const camera = new PerspectiveCamera(28, innerWidth / innerHeight, 0.05, 50);
 const director = createDirector(parseClips(await (await fetch(new URL('./assets/mouvements.bin', import.meta.url))).arrayBuffer())); const mode = q.get('mode') ?? 'idle'; director.setMode(mode);

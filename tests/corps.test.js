@@ -1,11 +1,12 @@
 // Le mannequin : proportions, poids, mouvements et regard.
 import { readFileSync } from 'node:fs';
-import { Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseClips, sampleClip } from '../src/body/clips.js';
 import { HAIR, head, lips, brows } from '../src/body/face.js';
 import { blinkAt, glanceAt } from '../src/body/head.js';
-import { addMotion, blendPoses, createDirector, cycles, dress, RUNWAY, stancePose } from '../src/body/motion.js';
+import { addMotion, blendPoses, createDirector, cycles, dress, fittingPose, RUNWAY, stancePose } from '../src/body/motion.js';
+import { createMannequin } from '../src/body/mannequin.js';
 import { humanize, humanizeNormal, level } from '../src/body/proportions.js';
 import { armBare, GARMENTS, hand, leg, NECKLINES, necklineCurve, shoe, shorts, sole, torso, trousers } from '../src/body/shapes.js';
 import { BONE_INDEX, BONES, bonePos, restPos } from '../src/body/skeleton.js';
@@ -17,6 +18,45 @@ const clips = parseClips(read('mouvements.bin')), geo = parseGeometry(read('geom
 const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 describe('proportions', () => {
+  it('conserve la silhouette de référence hors coiffure et dégage le col', () => {
+    const { position } = geo.body.head;
+    let vertex = 0, chin = Infinity;
+    for (let i = 0; i < position.length; i += 3) {
+      vertex = Math.max(vertex, position[i+1]);
+      if (position[i+2] > .04) chin = Math.min(chin, position[i+1]);
+    }
+    expect(vertex).toBeCloseTo(1.81, 2);
+    expect(vertex / (vertex - chin)).toBeCloseTo(7.9, 1);
+    expect(chin - restPos('armL')[1]).toBeGreaterThan(.13);
+    expect(restPos('shinL')[1]).toBeCloseTo(.53, 2);
+  });
+
+  it('présente les deux bras à 20° avec les coudes droits', () => {
+    const pose = fittingPose(), vertical = new Vector3(0, -1, 0);
+    for (const side of ['L', 'R']) {
+      const direction = new Vector3(...restPos('fore'+side)).sub(new Vector3(...restPos('arm'+side)));
+      direction.applyQuaternion(pose.q[BONE_INDEX['arm'+side]]);
+      expect(direction.angleTo(vertical) * 180 / Math.PI).toBeCloseTo(20, 1);
+      expect(pose.q[BONE_INDEX['fore'+side]].angleTo(new Quaternion())).toBeCloseTo(0);
+    }
+  });
+
+  it('pose réellement les deux semelles sur le sol pendant les poses statiques et au repos', () => {
+    const avatar = createMannequin(geo), soles = avatar.meshes.soles, p = new Vector3();
+    const { position } = soles.geometry.attributes;
+    const rest = cycles(clips).AN_Repos;
+    const samples = Array.from({ length: 12 }, (_, i) => rest.at(i * rest.duration / 12));
+    for (const pose of [fittingPose(), stancePose('L'), stancePose('R'), ...samples]) {
+      avatar.apply({ pose, walk: 0, yaw: 0 });
+      const low = [Infinity, Infinity, Infinity, Infinity];
+      for (let i = 0; i < position.count; i++) {
+        const part = (position.getX(i) > 0 ? 2 : 0) + (position.getZ(i) > .02 ? 1 : 0);
+        low[part] = Math.min(low[part], soles.getVertexPosition(i,p).y);
+      }
+      expect(Math.max(...low.map(Math.abs))).toBeLessThan(.005);
+    }
+  });
+
   it('donne une carrure humaine', () => {
     const height = 1.8, upper = gap(restPos('armL'), restPos('foreL')), fore = gap(restPos('foreL'), restPos('handL'));
     expect(restPos('armL')[1] / height).toBeCloseTo(0.81, 1);
@@ -111,9 +151,9 @@ describe('mouvements', () => {
     const looking = dress(a, { open: 4, look: { yaw: 0.5, pitch: 0 }, gaze: 1 });
     expect(looking.q[BONE_INDEX.head].angleTo(a.q[BONE_INDEX.head])).toBeGreaterThan(0.05);
   });
-  it('propose deux boucles à exporter', () => {
+  it('propose la marche et les deux poses à exporter', () => {
     const loops = cycles(clips);
-    expect(Object.keys(loops)).toEqual(['AN_Marche', 'AN_Repos']);
+    expect(Object.keys(loops)).toEqual(['AN_Marche', 'AN_Catalogue', 'AN_Repos']);
     Object.values(loops).forEach((l) => unit(l.at(l.duration / 3)));
   });
   it('enchaîne aller, pose, demi-tour et retour', () => {

@@ -1,3 +1,4 @@
+import { MODELS } from './models.js';
 // Traduit l'état (identifiants de fils, emplacements) en couleurs et en positions réelles.
 import { hexOf } from '../config.js';
 import { contrast } from '../core/color.js';
@@ -47,8 +48,8 @@ export function resolveDesign(design) {
 }
 
 // Le maillot n'a pas de col où broder : ses logos de col attendent le retour de la chemise.
-export const offered = (id, type) => Boolean(ZONES[id]) && (type === 'chemise' || regionAt(ZONES[id].at) !== REGION.collar);
-const fits = (id, type, placements) => { const at = placements[id]?.at ?? ZONES[id]?.at; return Boolean(at) && (type === 'chemise' || regionAt(at) !== REGION.collar); };
+export const offered = (id, type) => Boolean(ZONES[id]) && (MODELS[type]?.collar || regionAt(ZONES[id].at) !== REGION.collar);
+const fits = (id, type, placements) => { const at = placements[id]?.at ?? ZONES[id]?.at; return Boolean(at) && (MODELS[type]?.collar || regionAt(at) !== REGION.collar); };
 
 /** Tous les logos posés, dans l'ordre : `{ id, label, at, width, angle, on }`. */
 export function resolvePlacements(design, placements = {}) {
@@ -57,8 +58,13 @@ export function resolvePlacements(design, placements = {}) {
     const custom = placements[id] ?? {};
     // Avec un nom et un numéro, le logo du dos se range sous la nuque, en petit.
     const base = id === 'dos' && lettering ? { ...ZONES.dos, at: torsoUV(REGION.back, 0, 1.402), width: 0.062 } : ZONES[id];
-    const at = custom.at ?? base.at;
-    return { id, at, width: fitWidth(at, custom.width ?? base?.width ?? pieceAt(at).width), angle: custom.angle ?? 0, on: 1 };
+    let at = custom.at ?? base.at;
+    const width = fitWidth(at, custom.width ?? base?.width ?? pieceAt(at).width), angle = custom.angle ?? 0;
+    if (design.port === 'rentre' && [REGION.front, REGION.back].includes(regionAt(at))) {
+      const a = angle * Math.PI / 180, margin = width * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) / 2;
+      at = [at[0], Math.max(at[1], torsoUV(REGION.front, 0, 1.01 + margin)[1])];
+    }
+    return { id, at, width, angle, on: 1 };
   });
 }
 

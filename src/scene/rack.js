@@ -1,7 +1,8 @@
 // Portant : les tenues d'exemple, suspendues à des cintres, prêtes à être essayées.
 import { CanvasTexture, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { BONES, BONE_INDEX as B } from '../body/skeleton.js';
-import { collarTone, paintBase } from '../garment/fabric.js';
+import { applyWeave } from '../garment/tailoring.js';
+import { collarTone, paintBase, weaveTexture } from '../garment/fabric.js';
 import { createCollarMaterial, createMaterial, createUniforms, place } from '../garment/garment.js';
 import { resolveDesign, resolvePlacements } from '../garment/design.js';
 import { createLogoBaker, createThreads } from '../logo/threads.js';
@@ -47,6 +48,7 @@ export function createDisplay(shot, renderer) {
     root, body,
     async wear(design, logo, sheet) {
       const resolved = resolveDesign(design);
+      applyWeave({ material, collarMaterial, uniforms, detailFor: weaveTexture }, resolved);
       paintBase(sheet, resolved, shot.collarLine);
       canvas.getContext('2d').drawImage(sheet, 0, 0, TEXTURE, TEXTURE);
       material.map.needsUpdate = true;

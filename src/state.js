@@ -3,14 +3,17 @@ import { EXAMPLES, THREADS } from './config.js';
 import { fitWidth, MAX_LOGOS, resolvePlacements, wrapAngle, ZONES } from './garment/design.js';
 
 export const INITIAL = {
-  step: 'accueil', design: EXAMPLES[0].design, logo: EXAMPLES[0].logo, placements: {}, animation: 'poser', set: 'travail', skin: 1, hair: 'boucles', part: 'corps', tab: 'logo', logoId: null, window: false, sound: true,
+  step: 'accueil', design: EXAMPLES[0].design, logo: EXAMPLES[0].logo, placements: {}, animation: 'poser', set: 'travail', skin: 1, hair: 'boucles', bijoux: 'creoles', part: 'corps', tab: 'logo', logoId: null, window: false, sound: true,
 };
 const PARTS = ['corps', 'second', 'manches', 'bas'];
 const withZones = (s, zones) => ({ ...s, design: { ...s.design, zones } });
 const known = (id) => THREADS.some((t) => t.id === id);
 
 export const actions = {
-  setDesign: (s, patch) => ({ ...s, design: { ...s.design, ...patch } }),
+  setDesign: (s, patch) => {
+    const design = { ...s.design, ...patch };
+    return { ...s, design, ...(design.type !== 'maillot' && s.tab === 'flocage' ? { tab: 'logo' } : {}) };
+  },
   setColor: (s, part, id) => {
     if (!PARTS.includes(part) || !known(id)) return s;
     // Tant que les manches sont de la couleur du corps, elles le suivent.
@@ -50,7 +53,9 @@ export const actions = {
   }),
   applyExample: (s, id) => {
     const e = EXAMPLES.find((x) => x.id === id);
-    return e ? { ...s, design: { ...e.design }, logo: { ...e.logo }, placements: {}, logoId: null } : s;
+    if (!e) return s;
+    const tab = e.design.type !== 'maillot' && s.tab === 'flocage' ? 'logo' : s.tab;
+    return { ...s, design: { ...e.design }, logo: { ...e.logo }, placements: {}, logoId: null, tab };
   },
   set: (s, patch) => ({ ...s, ...patch }),
 };

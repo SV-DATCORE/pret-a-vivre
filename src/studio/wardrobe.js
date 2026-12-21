@@ -1,3 +1,4 @@
+import { bottomsOf } from '../garment/models.js';
 // Garde-robe : tenue portée, logo brodé ou imprimé, emplacements et transitions de fil.
 import { Vector3 } from 'three';
 import { hexOf } from '../config.js';
@@ -12,7 +13,7 @@ export function createWardrobe({ garments, mannequin, hoop, stage, runway, weave
   const origin = new Vector3();
   // Le tissage découvre la tenue et couvre le corps en même temps.
   const cover = { setReveal(y) { garment.setReveal(y); mannequin.setReveal(y); } };
-  const spoolTop = (part) => { const s = stage.spools.find((x) => x.part === part) ?? stage.spools[0]; return origin.set(s.g.position.x - 0.1, s.size * 1.02, s.g.position.z + 0.3 * s.size); };
+  const spoolTop = (part) => { const s = stage.spools.find((x) => x.part === part) ?? stage.spools[0]; return s.g.localToWorld(origin.set(-.1, 1.02, .3)); };
 
   // Logo à encadrer : seulement pendant le placement, une fois la tenue finie.
   const picked = () => {
@@ -27,7 +28,7 @@ export function createWardrobe({ garments, mannequin, hoop, stage, runway, weave
     const { design } = look(), real = resolveDesign(design);
     garment.setDesign(real);
     mannequin.materials.cloth.color.set(real.bas); mannequin.socks.color.value.set(real.second);
-    mannequin.setBottoms(design.type === 'maillot' ? 'shorts' : 'trousers');
+    mannequin.setBottoms(bottomsOf(real), real);
     hoop.setFabric(real.corps); stage.setColors(design);
     runway.crowd.setColors([real.corps, real.second, real.bas, '#f6f3ec', '#f7bd16']);
   };
@@ -35,6 +36,7 @@ export function createWardrobe({ garments, mannequin, hoop, stage, runway, weave
     const next = garments[look().design.type];
     if (next === garment && garment.group.visible) return false;
     garment.setVisible(false); garment = next; garment.setVisible(true);
+    garment.setLogo({ color: baker.color, normal: baker.normal, rough: ROUGH[look().design.finition] });
     garment.reset();
     return true;
   };
@@ -78,6 +80,7 @@ export function createWardrobe({ garments, mannequin, hoop, stage, runway, weave
 
   return {
     picked, refreshPlacements, refreshDesign, swap, weave, wrap, showLogo, fly, settle,
+    get flying() { return Boolean(flying); },
     get garment() { return garment; }, get dressed() { return dressed; },
     async dress() {
       dressed = true;

@@ -40,9 +40,10 @@ const master = (ctx, volume) => { const c = ctx.createDynamicsCompressor(), g = 
 
 export function createSound() {
   let ctx = null, kit = null, out = null, on = true, last = 0, steps = 0, tape = null;
+  const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   return {
     // Les navigateurs n'autorisent le son qu'après un premier geste.
-    wake() { if (!ctx) { ctx = new AudioContext(); out = master(ctx, on ? 0.6 : 0); kit = createKit(ctx, out); } if (ctx.state === 'suspended') ctx.resume().catch(() => { /* refusé : le prochain geste réessaie */ }); },
+    wake() { if (!AC) return; if (!ctx) { ctx = new AC(); out = master(ctx, on ? 0.6 : 0); kit = createKit(ctx, out); } if (ctx.state === 'suspended') ctx.resume().catch(() => { /* refusé : le prochain geste réessaie */ }); },
     setOn(value) { on = value; if (out) out.gain.setTargetAtTime(on ? 0.6 : 0, ctx.currentTime, 0.02); },
     play(name) {
       const n = name === 'pas' ? steps++ : 0;

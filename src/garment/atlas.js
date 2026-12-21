@@ -4,7 +4,7 @@ import { ARM_DIR, bonePos } from '../body/skeleton.js';
 export const ATLAS = 1.36; // largeur du patron en mètres
 export const REGION = { front: 0, back: 1, sleeveL: 2, sleeveR: 3, collar: 4 };
 // Le col de la chemise se déplie au-dessus du patron (v > 1) : ses couleurs ne viennent pas de l'image du tissu.
-export const COLLAR_LENGTH = 0.505, COLLAR_FOLD = 1.2;
+export const COLLAR_LENGTH = 0.488, COLLAR_FOLD = 1.2;
 const TORSO_Y0 = 0.745, SLEEVE_T0 = -0.09, SLEEVE_H = 0.6, MEAN_R = 0.066;
 const CX = [0.34, 1.02];
 export const SPLIT = SLEEVE_H / ATLAS; // hauteur qui sépare le buste des manches sur le patron

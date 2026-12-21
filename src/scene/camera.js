@@ -10,11 +10,12 @@ const STILL = { az: 0, el: 0, zoom: 1 }, FULL = { left: 0, right: 0, top: 0, bot
 const TAN = Math.tan((30 * Math.PI) / 360), UP = new Vector3(0, 1, 0);
 // Chaque cadrage : point visé, hauteur et largeur à faire tenir dans la zone libre, azimut et élévation.
 export const SHOTS = {
-  accueil: { at: [HOOP.x, HOOP.y, HOOP.z], h: 2.5, w: 2.25, az: HOOP.turn + 0.1, el: 0.02 },
+  accueil: { at: [HOOP.x, HOOP.y, HOOP.z], h: 2.95, w: 2.64, az: HOOP.turn + 0.1, el: 0.02 },
   logo: { at: [HOOP.x, HOOP.y, HOOP.z], h: 2.3, w: 2.15, az: HOOP.turn - 0.1, el: 0.03 },
-  tenue: { at: [0, 1.0, 0], h: 2.28, w: 1.5, az: 0.32, el: 0.06 },
+  tenue: { at: [0, 1.0, 0], h: 2.28, w: 1.5, ph: 2.08, pw: 1.08, az: Math.PI / 8, el: 0.06 },
+  coupe: { at: [0, 1.26, 0], h: 1.42, w: 1.07, pw: 0.88, az: 0, el: 0 },
   portrait: { at: [0, 1.7, 0], h: 0.56, w: 0.45, az: 0.28, el: 0.03 },
-  dos: { at: [0, 1.12, 0], h: 1.5, w: 1.15, az: Math.PI - 0.25, el: 0.05 },
+  dos: { at: [0, 1.26, 0], h: 1.42, w: 1.07, pw: 0.88, az: Math.PI, el: 0 },
   coeur: { at: [0.02, 1.27, 0], h: 1.05, w: 0.8, az: 0.2, el: 0.05 },
   torse: { at: [0, 1.22, 0], h: 1.25, w: 0.95, az: 0.12, el: 0.04 },
   manche: { at: [0.12, 1.3, 0], h: 1.0, w: 0.8, az: 1.15, el: 0.05 },
@@ -22,9 +23,9 @@ export const SHOTS = {
   col: { at: [0.03, 1.44, 0.04], h: 0.62, w: 0.5, az: 0.42, el: 0.12 },
   col2: { at: [-0.03, 1.44, 0.04], h: 0.62, w: 0.5, az: -0.42, el: 0.12 },
   exemples: { at: [RACK.x, 1.02, RACK.z], h: 2.25, w: 4.5, az: -0.16, el: 0.05 },
-  'defile-face': { at: [0, 1.0, 0], h: 2.35, w: 1.5, az: 0.16, el: 0.0, follow: 1 },
-  'defile-large': { at: [0, 0.85, 0.2], h: 3.3, w: 2.9, az: 0.62, el: 0.2, follow: 0.35 },
-  'defile-profil': { at: [0, 1.05, 0], h: 2.2, w: 1.5, az: 1.28, el: 0.02, follow: 1 },
+  'defile-face': { at: [0, 1.0, 0], h: 2.35, w: 1.5, ph: 2.1, pw: 1.08, az: 0.16, el: 0.0, follow: 1 },
+  'defile-large': { at: [0, 0.85, 0.2], h: 3.3, w: 2.9, ph: 2.65, pw: 1.75, az: 0.62, el: 0.2, follow: 0.35 },
+  'defile-profil': { at: [0, 1.05, 0], h: 2.2, w: 1.5, ph: 2.02, pw: 1.05, az: 1.28, el: 0.02, follow: 1 },
 };
 
 export function createRig() {
@@ -63,10 +64,11 @@ export function createRig() {
     setEye(next) { eye = next; },
     update(dt, subject) {
       if (film) { const s = film.shot(subject); place(camera, { ...s, at: at.set(...s.at) }, film, FULL, CENTER, STILL); return; }
-      const s = { ...SHOTS[name], ...(override ?? {}) }, f = s.follow ?? 0;
+      const s = { ...SHOTS[name], ...(override ?? {}) }, f = s.follow ?? 0, portrait = size.h > size.w;
+      const goalH = portrait && s.ph ? s.ph : s.h, goalW = portrait && s.pw ? s.pw : s.w;
       at.set(s.at[0] + subject.x * f, s.at[1], s.at[2] + subject.z * f);
       const k = override?.speed ?? rate, spin = Math.atan2(Math.sin(s.az - now.az), Math.cos(s.az - now.az));
-      now = { at: now.at.lerp(at, 1 - Math.exp(-k * dt)), h: damp(now.h, s.h, k, dt), w: damp(now.w, s.w, k, dt), az: now.az + spin * (1 - Math.exp(-k * dt)), el: damp(now.el, s.el, k, dt) };
+      now = { at: now.at.lerp(at, 1 - Math.exp(-k * dt)), h: damp(now.h, goalH, k, dt), w: damp(now.w, goalW, k, dt), az: now.az + spin * (1 - Math.exp(-k * dt)), el: damp(now.el, s.el, k, dt) };
       shown = Object.fromEntries(Object.entries(inset).map(([key, v]) => [key, damp(shown[key], v, 5, dt)]));
       live = { x: damp(live.x, eye.x, 14, dt), y: damp(live.y, eye.y, 14, dt), z: damp(live.z, eye.z, 8, dt) };
       place(camera, now, size, shown, live, orbit);

@@ -2,12 +2,13 @@
 import { clamp, cone, ellipsoid, smax, smin, smoothstep } from '../core/sdf.js';
 
 const mirror = (f) => (p) => f([Math.abs(p[0]), p[1], p[2]]);
-// La tête est un peu agrandie autour de la nuque : des proportions de figurine, plus avenantes.
-const PIVOT = [0, 1.588, -0.012], SCALE = 1.05, DROP = [0, -0.02, 0];
-export const toFace = (p) => p.map((v, i) => (v - PIVOT[i]) * SCALE + PIVOT[i] + DROP[i]);
-const zoom = (f) => (p) => f(p.map((v, i) => (v - DROP[i] - PIVOT[i]) / SCALE + PIVOT[i])) * SCALE;
-export const FACE_SCALE = SCALE;
-export const neck = (p) => cone(p, [0, 1.43, -0.026], [0, 1.605, -0.016], 0.049, 0.04);
+// Même transformation pour le crâne, les traits, les yeux, les bijoux et la coiffure.
+// La base du menton dégage le col, à stature constante.
+const PIVOT = [0, 1.588, -0.012], SCALE = [.935, .99, .96], DROP = [0, -.005, 0];
+export const toFace = (p) => p.map((v, i) => (v - PIVOT[i]) * SCALE[i] + PIVOT[i] + DROP[i]);
+const zoom = (f) => (p) => f(p.map((v, i) => (v - DROP[i] - PIVOT[i]) / SCALE[i] + PIVOT[i])) * SCALE[0];
+export const FACE_SCALE = SCALE[2];
+export const neck = (p) => cone(p, [0, 1.43, -0.026], [0, 1.618, -0.016], 0.047, 0.038);
 
 const skull = (p) => ellipsoid(p, [0, 1.712, -0.014], [0.0815, 0.092, 0.1]);
 const ear = mirror((p) => smax(ellipsoid(p, [0.082, 1.668, -0.008], [0.0105, 0.024, 0.0155]), -ellipsoid(p, [0.0925, 1.67, -0.002], [0.0058, 0.015, 0.009]), 0.005));
@@ -26,7 +27,7 @@ const nose = (p) => {
   return smin(smin(bridge, tip, 0.01), wings, 0.0055);
 };
 const shape = (p) => {
-  const socket = mirror((q) => ellipsoid(q, [0.0315, 1.6775, 0.1], [0.0225, 0.017, 0.0185]))(p);
+  const socket = mirror((q) => ellipsoid(q, [0.0331, 1.6775, 0.1], [0.0225, 0.017, 0.0185]))(p);
   return smin(smin(smax(smin(skull(p), features(p), 0.045), -socket, 0.014), nose(p), 0.0085), ear(p), 0.007);
 };
 export const head = (p) => smin(zoom(shape)(p), neck(p), 0.02);

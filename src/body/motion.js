@@ -12,13 +12,25 @@ const mul = (...qs) => qs.reduce((a, b) => a.clone().multiply(b));
 const armDir = { L: new Vector3(...ARM_DIR), R: new Vector3(-ARM_DIR[0], ARM_DIR[1], 0) };
 const sign = { L: 1, R: -1 };
 
+// Position d'essayage commune au studio et à la fiche. Les bras du patron
+// sont à 40° de la verticale. On les abaisse à 20° avec les coudes droits.
+export function fittingPose() {
+  const q = BONES.map(() => new Quaternion());
+  q[B.armL] = rot(Z, -20);
+  q[B.armR] = rot(Z, 20);
+  return { q, shift: new Vector3() };
+}
+
 const armQ = (side, { hang, swing, flex, twist }) => {
   const s = sign[side], axis = armDir[side].clone().cross(Z).normalize();
   return { [`arm${side}`]: mul(rot(X, -swing), rot(Z, -s * (40 - hang)), rot(armDir[side], s * twist)), [`fore${side}`]: rot(axis, flex) };
 };
-const legQ = (side, { hip, knee, ankle, adduct, out }) => {
+const legQ = (side, hips, { hip, knee, adduct, out, toe }) => {
   const s = sign[side];
-  return { [`thigh${side}`]: mul(rot(Z, -s * adduct), rot(X, -hip), rot(Y, s * out)), [`shin${side}`]: rot(X, knee), [`foot${side}`]: rot(X, -ankle) };
+  const thigh = mul(rot(Z, -s * adduct), rot(X, -hip), rot(Y, s * out)), shin = rot(X, knee);
+  // Compenser l'inclinaison de toute la chaîne pour poser la semelle à plat.
+  const foot = mul(hips, thigh, shin).invert().multiply(rot(Y, s * toe));
+  return { [`thigh${side}`]: thigh, [`shin${side}`]: shin, [`foot${side}`]: foot };
 };
 
 // Pose de podium : poids sur une jambe, main sur la hanche. `side` : jambe d'appui et main.
@@ -28,15 +40,30 @@ export function stancePose(side = 'L') {
   const aim = new Vector3(-s * 0.6, -0.62, 0.42).normalize(), grip = new Vector3(-s * 0.1, -0.8, 0.6).normalize();
   const fore = new Quaternion().setFromUnitVectors(armDir[side], aim.clone().applyQuaternion(upper.clone().invert()));
   const hold = upper.clone().multiply(fore).invert();
+  const hips = mul(rot(Z, s * 5), rot(Y, s * 6));
   const map = {
-    hips: mul(rot(Z, -s * 6.5), rot(Y, s * 9)), spine: mul(rot(Z, s * 5), rot(Y, -s * 3)), chest: mul(rot(Z, s * 4), rot(Y, -s * 8), rot(X, -2.5)),
+    hips, spine: mul(rot(Z, -s * 6), rot(Y, -s * 3)), chest: mul(rot(Z, s * 4), rot(Y, -s * 8), rot(X, -2.5)),
     neck: mul(rot(Z, -s * 1.5), rot(Y, s * 2)), head: mul(rot(Y, s * 4), rot(Z, -s * 2)),
     [`arm${side}`]: upper, [`fore${side}`]: fore,
     [`hand${side}`]: new Quaternion().setFromUnitVectors(armDir[side], grip.applyQuaternion(hold)),
     ...armQ(o, { hang: 10, swing: -3, flex: 14, twist: 16 }),
-    ...legQ(side, { hip: 0, knee: 0, ankle: 0, adduct: 0.5, out: 7 }), ...legQ(o, { hip: 9, knee: 17, ankle: 6, adduct: -7, out: 15 }),
+    ...legQ(side, hips, { hip: 0, knee: 0, adduct: 9, out: 4, toe: 10 }),
+    ...legQ(o, hips, { hip: 12, knee: 15, adduct: -12, out: 17, toe: 16 }),
   };
   return { q: BONES.map((b) => map[b.name] ?? new Quaternion()), shift: new Vector3(s * 0.03, 0, 0) };
+}
+
+// Déhanché léger, mains libres et buste dégagé pour lire le plastron.
+export function cataloguePose() {
+  const pose = stancePose('L');
+  const upper = {
+    ...armQ('L', { hang: 11, swing: -2, flex: 10, twist: 12 }),
+    ...armQ('R', { hang: 12, swing: 2, flex: 7, twist: 9 }),
+    handL: new Quaternion(), handR: new Quaternion(),
+    chest: mul(rot(Z, 1), rot(Y, -6)), neck: rot(Y, 2), head: rot(Y, 1),
+  };
+  for (const [name, q] of Object.entries(upper)) pose.q[B[name]] = q;
+  return pose;
 }
 
 export const blendPoses = (a, b, t) => {
@@ -65,11 +92,12 @@ export function dress(pose, { open = 0, look = { yaw: 0, pitch: 0 }, gaze = 0 })
   return { q, shift: pose.shift };
 }
 
-// Boucles prêtes à exporter : la marche (sur place) et le repos déhanché.
+// Boucles prêtes à exporter : la marche sur place et les deux poses.
 export function cycles(clips) {
-  const { AN_Marche: gait, AN_Repos: rest } = clips, mean = sampleClip(rest, rest.duration / 2), stance = stancePose('L');
+  const { AN_Marche: gait, AN_Repos: rest } = clips, mean = sampleClip(rest, rest.duration / 2), stance = stancePose('L'), catalogue = cataloguePose();
   return {
     AN_Marche: { duration: gait.duration, fps: gait.fps, at: (t) => dress(sampleClip(gait, t), { open: 6 }) },
+    AN_Catalogue: { duration: rest.duration, fps: rest.fps, at: (t) => dress(addMotion(catalogue, sampleClip(rest, t), mean, .7), { open: 1 }) },
     AN_Repos: { duration: rest.duration, fps: rest.fps, at: (t) => dress(addMotion(stance, sampleClip(rest, t), mean, 1.5), { open: 1 }) },
   };
 }
@@ -106,7 +134,7 @@ export function createDirector(clips) {
     lookAt(yaw, pitch) { state = { ...state, target: { yaw: clamp(yaw, -0.85, 0.85), pitch: clamp(pitch, -0.35, 0.35) } }; },
     reset() { state = { ...state, ...fresh }; },
     update(dt, { x = 0, z = 0 } = {}) {
-      const plan = state.mode === 'defiler' ? runway(z) : { walk: 0, stance: state.mode === 'poser' ? 1 : 0, turn: 0 };
+      const plan = state.mode === 'defiler' ? runway(z) : { walk: 0, stance: ['poser', 'catalogue'].includes(state.mode) ? 1 : 0, turn: 0 };
       const { walk: goW, stance: goS, turn: goT, ...patch } = plan;
       state = { ...state, stepTime: state.stepTime + dt, ...patch };
       const turning = goT > 0 && patch.heading === undefined, k = 1 - Math.exp(-dt * 3.2);
@@ -117,7 +145,8 @@ export function createDirector(clips) {
       };
       const live = sampleClip(rest, state.clock), stance = ease(state.stance), walk = ease(state.walk), turn = ease(state.turn);
       const spin = sampleClip(pivot, state.turnClock * TURN_RATE);
-      const still = blendPoses(live, addMotion(stancePose(state.side), live, mean, 1.5), stance);
+      const catalogue = state.mode === 'catalogue';
+      const still = blendPoses(live, addMotion(catalogue ? cataloguePose() : stancePose(state.side), live, mean, catalogue ? .7 : 1.5), stance);
       const turned = blendPoses(still, spin, turn), moving = blendPoses(turned, sampleClip(gait, state.stride), walk);
       const steer = state.mode === 'defiler' ? clamp(x * 0.35, -0.14, 0.14) * walk * (Math.cos(state.heading) > 0 ? -1 : 1) : 0;
       const pose = dress(moving, { open: lerp(lerp(8, 1, stance), 6, Math.max(walk, turn)), look: state.look, gaze: lerp(0.85, 0.55, Math.max(walk, turn)) });

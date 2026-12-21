@@ -1,18 +1,17 @@
-// Du patron à la carrure humaine. Les formes sont dessinées dans un repère de patronage simple ;
-// cette déformation les amène aux proportions anatomiques d'une personne de 1,80 m
-// (épaules à 81 % de la taille, hanches à 53 %, bras de 18 %, avant-bras de 14,5 %).
+// Du repère du patron à la silhouette adulte du studio (environ 1,80 m).
+// Le corps, les volumes de collision, les vêtements et le squelette partagent ces repères.
 import { clamp, lerp, smoothstep } from '../core/sdf.js';
 
 const SHOULDER = [0.178, 1.412], DIR = [Math.sin((40 * Math.PI) / 180), -Math.cos((40 * Math.PI) / 180)];
-const LIFT = [[0, 0], [0.1, 0], [0.505, 0.009], [0.93, 0.034], [1.22, 0.044], [1.4, 0.05], [1.49, 0.05], [1.552, 0.01], [2, 0.01]];
-const WIDEN = 0.018, UPPER = { from: 0.135, to: 0.285, grow: 0.044 }, FORE = { from: 0.3, to: 0.53, grow: 0.008 };
+const LIFT = [[0, 0], [.13, 0], [.505, .025], [.765, .071], [.93, .061], [1.22, .046], [1.4, .045], [1.49, .044], [1.552, .01], [2, .01]];
+const SLOPE = .021, UPPER = { from: .135, to: .285, grow: .036 }, FORE = { from: .3, to: .53, grow: .006 };
 
 const lift = (y) => {
   const i = Math.max(1, LIFT.findIndex(([h]) => h >= y)), [a, b] = [LIFT[i - 1], LIFT[i]];
   return lerp(a[1], b[1], clamp((y - a[0]) / (b[0] - a[0])));
 };
 const reach = (t) => [UPPER, FORE].reduce((s, { from, to, grow }) => s + grow * clamp((t - from) / (to - from)), 0);
-const TOP = lift(SHOULDER[1]);
+const TOP = lift(SHOULDER[1]) - SLOPE;
 
 /** Hauteur réelle d'un niveau du patron, sur l'axe du corps. */
 export const level = (y) => y + lift(y);
@@ -27,8 +26,8 @@ export function humanize([x, y, z]) {
   const t = dx * DIR[0] + dy * DIR[1], n = -dx * DIR[1] + dy * DIR[0];
   // Le bras suit l'épaule d'un bloc, puis s'allonge le long de son axe.
   const arm = smoothstep(-0.17, -0.11, n) * smoothstep(0, 0.06, t) * smoothstep(0.17, 0.24, ax), far = Math.max(arm, smoothstep(0.3, 0.38, ax)), along = reach(t) * far;
-  const wide = WIDEN * smoothstep(0.02, 0.15, ax) * Math.max(far, smoothstep(0.98, 1.3, y) * smoothstep(1.56, 1.47, y));
-  return [side * (ax + wide + DIR[0] * along), y + lerp(lift(y), TOP, far) + DIR[1] * along, z];
+  const shoulder = smoothstep(.06, SHOULDER[0], ax) * smoothstep(1.25, 1.408, y) * smoothstep(1.55, 1.49, y);
+  return [side * (ax + DIR[0] * along), y + lerp(lift(y) - SLOPE * shoulder, TOP, far) + DIR[1] * along, z];
 }
 
 // Normale après déformation : on déplace deux tangentes et on reprend leur produit vectoriel.

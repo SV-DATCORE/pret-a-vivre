@@ -1,5 +1,6 @@
 // Mise en scène : marche sur le mètre ruban, pose, rotation, regard et cadrages du défilé.
 import { Vector3 } from 'three';
+import { blendPoses, fittingPose } from '../body/motion.js';
 import { clamp, lerp } from '../core/sdf.js';
 import { damp, easing } from '../core/tween.js';
 
@@ -8,7 +9,8 @@ const RUNWAY_SHOTS = { aller: 'defile-large', pose: 'defile-face', 'demi-tour': 
 const FLASHES = 4;
 
 export function createShow({ mannequin, director, stage, runway, rig, timeline, clips, emit, calm }) {
-  let spin = 0, follow = false, last = '', beat = 0;
+  const fitting = fittingPose();
+  let spin = 0, follow = false, last = '', beat = 0, fit = 0;
   const head = new Vector3(), from = new Vector3(), root = mannequin.root, headBone = mannequin.bones.find((b) => b.name === 'head');
   const podium = (walk) => (t) => { runway.unroll(t); stage.sink(walk ? t : 1 - t); };
 
@@ -43,15 +45,17 @@ export function createShow({ mannequin, director, stage, runway, rig, timeline, 
       const walk = animation === 'defiler';
       podium(walk)(walk ? 1 : 0);
       if (!walk) stage.sink(0);
-      follow = false; spin = 0; last = '';
+      follow = false; spin = 0; last = ''; fit = 0;
       director.reset(); director.setMode('poser'); director.setMode(animation);
       root.position.set(0, 0, z);
     },
-    update(dt) {
+    update(dt, inspect = false) {
       if (director.state.mode === 'tourner') spin += dt * 0.62; else spin = damp(spin, Math.round(spin / TURN) * TURN, 3, dt);
       const ready = director.state.mode !== 'defiler' || runway.open > 0.8, frame = director.update(ready ? dt : 0, root.position);
       root.position.y = Math.max(stage.top, 0.005 * runway.open);
-      mannequin.apply({ ...frame, yaw: frame.yaw + spin });
+      fit = calm ? Number(inspect) : clamp(fit + dt * (inspect ? 2.5 : -2.5));
+      const pose = blendPoses(frame.pose, fitting, fit * fit * (3 - 2 * fit));
+      mannequin.apply({ ...frame, pose, yaw: frame.yaw + spin });
       mannequin.face.update(director.state.clock);
       stage.podium.rotation.y = spin;
       const strides = director.state.stride / (clips.AN_Marche.duration / 2);

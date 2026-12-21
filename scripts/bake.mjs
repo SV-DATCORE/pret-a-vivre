@@ -109,8 +109,11 @@ function collarPattern(rings) {
 
 function bakeCollar(kind, sdf, weights) {
   const rings = [], tris = [];
-  if (kind === 'maillot') {
-    const prof = [[0.0035, -0.0075], [0.0058, -0.002], [0.005, 0.008], [0.0015, 0.0155], [-0.0025, 0.0168], [-0.0052, 0.0145], [-0.005, 0.006], [-0.0035, -0.0075]];
+  const closed = kind !== 'chemise' && kind !== 'polo';
+  if (closed) {
+    const prof = kind === 'tunique'
+      ? [[.004,-.007],[.004,.003],[.001,.032],[-.001,.034],[-.004,.032],[-.003,.003],[-.002,-.006]]
+      : [[0.0035, -0.0075], [0.0058, -0.002], [0.005, 0.008], [0.0015, 0.0155], [-0.0025, 0.0168], [-0.0052, 0.0145], [-0.005, 0.006], [-0.0035, -0.0075]];
     const around = Array.from({ length: 96 }, (_, i) => (i / 96) * Math.PI * 2);
     shapes.necklineCurve(kind, around).forEach(({ p, out, axis }) => rings.push(prof.map(([o, h]) => p.map((v, k) => v + out[k] * o + axis[k] * h))));
   } else {
@@ -133,7 +136,7 @@ function bakeCollar(kind, sdf, weights) {
       ]);
     });
   }
-  const m = rings[0].length, n = rings.length, closed = kind === 'maillot';
+  const m = rings[0].length, n = rings.length;
   for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < m - 1; j++) {
     const a = i * m + j, b = ((i + 1) % n) * m + j;
     // La face visible du col (le tombant) se parcourt vers le bas : on inverse le sens pour que sa normale sorte.
@@ -199,20 +202,22 @@ function bakeGarment(kind) {
   // Liberté du tissu : nulle aux épaules, maximale à l'ourlet.
   const slack = verts.map((p) => {
     const arm = def.arms(p) < def.trunk(p), t = armT(p);
-    const s = arm ? smoothstep(0.0, def.sleeveEnd, t) * (kind === 'maillot' ? 0.05 : 0.028) : smoothstep(1.42, 0.84, p[1]) * 0.12;
+    const s = arm ? smoothstep(0.0, def.sleeveEnd, t) * (kind === 'maillot' ? 0.042 : 0.025) : smoothstep(1.42, 0.84, p[1]) * 0.081;
     return 0.0015 + s * (arm && kind === 'chemise' && t > 0.44 ? 0.25 : 1);
   });
   const weights = garmentWeights(def);
-  const buttons = kind === 'chemise' ? [1.352, 1.268, 1.184, 1.1, 1.016, 0.932, 0.85].map((y) => {
+  const row = { chemise: [1.36, 1.28, 1.2, 1.12, 1.04, .96, .88], polo: [1.371, 1.314], tunique: [1.391,1.31,1.229,1.148,1.067,.986,.905] };
+  const buttons = (row[kind] ?? []).map((y) => {
     const k = tris.findIndex((t) => {
       const [a, b, c] = t.map((i) => verts[i]);
       if (normals[t[0]][2] < 0.2) return false;
       const sgn = (p, q, r) => (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1]);
-      const o = [0.0004, y], d = [sgn(o, a, b), sgn(o, b, c), sgn(o, c, a)];
+      const o = [kind === 'tunique' ? -.067 : .0004, y], d = [sgn(o, a, b), sgn(o, b, c), sgn(o, c, a)];
       return d.every((v) => v >= 0) || d.every((v) => v <= 0);
     });
     return tris[k];
-  }).filter(Boolean) : [];
+  }).filter(Boolean);
+  if (buttons.length !== (row[kind]?.length ?? 0)) throw new Error('Bouton hors du patron ' + kind);
   console.log(kind, { sim: verts.length, tris: tris.length, rendu: simIndex.length, boucles: loops.map((l) => l.length), boutons: buttons.length });
   return {
     position: placed(verts), normal: turned(verts, normals), simTris: indices(tris), slack: pack(new Float32Array(slack)), ...skin(verts, weights),
@@ -225,7 +230,7 @@ const t0 = Date.now();
 const header = {
   body: bakeBody(), face: bakeFace(),
   bottoms: { shorts: bakeBottoms('shorts', 0.565), trousers: bakeBottoms('trousers', 0.078) },
-  garments: { maillot: bakeGarment('maillot'), chemise: bakeGarment('chemise') },
+  garments: Object.fromEntries(Object.keys(shapes.GARMENTS).map((kind) => [kind, bakeGarment(kind)])),
 };
 const json = Buffer.from(JSON.stringify(header));
 const padded = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);

@@ -76,10 +76,11 @@ const waist = column(profile([
   [0.74, 0.14, 0.104, -0.004], [0.8, 0.162, 0.114, -0.006], [0.86, 0.177, 0.12, -0.01], [0.93, 0.176, 0.117, -0.011], [1.0, 0.162, 0.106, -0.007], [1.06, 0.145, 0.095, 0],
 ]), 2.3);
 const bottoms = (crotch, legs) => (p) => smin(smax(waist(p), crotch - p[1], 0.03), mirror(legs)(p), 0.045);
-export const shorts = bottoms(0.725, (p) => cone(p, [0.093, 0.9, -0.002], [0.116, 0.5, 0.004], 0.1, 0.112));
-export const trousers = bottoms(0.765, (p) => Math.min(
-  cone(p, [0.093, 0.9, -0.004], [0.099, 0.5, 0.006], 0.1, 0.073),
-  cone(p, [0.099, 0.5, 0.006], [0.1, 0.06, -0.006], 0.073, 0.064)));
+// Garder un espace supérieur à une cellule du maillage entre les jambes à l'ourlet.
+export const shorts = bottoms(0.725, (p) => cone(p, [0.093, 0.9, -0.002], [0.119, 0.5, 0.004], 0.1, 0.094));
+export const trousers = bottoms(0.779, (p) => Math.min(
+  cone(p, [0.099, 0.9, -0.004], [0.099, 0.5, 0.006], 0.097, 0.070),
+  cone(p, [0.099, 0.5, 0.006], [0.1, 0.06, -0.006], 0.070, 0.052)));
 
 // --- Hauts -------------------------------------------------------------------
 const sleeve = (radius) => (p) => {
@@ -95,8 +96,13 @@ const upper = ({ body, yoke, arm, blend }) => {
   return { trunk, arms, sdf: (p) => smin(trunk(p), arms(p), blend) };
 };
 // Encolure : cylindre incliné vers l'avant autour du cou, resserré de `nape` mètres sur la nuque pour ne pas déborder du dos.
-export const NECKLINES = { maillot: { r: 0.079, tilt: 0.4, nape: 0.012 }, chemise: { r: 0.07, tilt: 0.28, nape: 0 } };
-const neckRadius = ({ r, nape }, facing) => r - nape * smoothstep(0.2, -0.8, facing);
+export const NECKLINES = {
+  maillot: { r: .079, tilt: .4, nape: .012, scoop: .009 }, chemise: { r: .07, tilt: .28, nape: 0 },
+  tee: { r: .077, tilt: .48, nape: .009, scoop: .011 }, polo: { r: .07, tilt: .28, nape: 0 },
+  tunique: { r: .063, tilt: .21, nape: .003 },
+};
+const neckRadius = ({ r, nape, scoop = 0 }, facing) =>
+  r - nape * smoothstep(.2, -.8, facing) + scoop * smoothstep(.05, .83, facing) * (1 + .42 * smoothstep(1, .8, facing));
 const NECK_AT = { y: 1.475, z: -0.016 };
 // Courbe lisse où l'encolure coupe le tissu : le bord-côte y est cousu.
 export const necklineCurve = (kind, angles) => {
@@ -119,19 +125,48 @@ const neckHole = (line) => (p) => {
   return neckRadius(line, (dz * ay - dy * az) / Math.max(away, 1e-6)) - away;
 };
 
-const jersey = upper({
+const jerseyBlock = {
   body: [[0.7, 0.228, 0.156, -0.004], [0.82, 0.222, 0.152, -0.004], [0.95, 0.212, 0.146, -0.003], [1.1, 0.202, 0.137, 0], [1.24, 0.202, 0.139, 0.003],
     [1.33, 0.197, 0.132, 0], [1.4, 0.164, 0.108, -0.009], [1.46, 0.092, 0.084, -0.016], [1.5, 0.07, 0.075, -0.018]],
   yoke: [0.062, 0.061], arm: [[-0.05, 0.07], [0.06, 0.077], [0.16, 0.084], [0.28, 0.09]], blend: 0.04,
+};
+const jersey = upper(jerseyBlock);
+const tee = upper({
+  ...jerseyBlock,
+  body: jerseyBlock.body.map(([y, x, z, center]) => [y, x * .966, z * .974, center]),
+  arm: [[-.05,.067],[.06,.073],[.16,.073],[.24,.071]],
 });
 const shirt = upper({
-  body: [[0.66, 0.222, 0.154, -0.006], [0.82, 0.212, 0.148, -0.006], [0.95, 0.2, 0.139, -0.004], [1.1, 0.19, 0.129, 0], [1.24, 0.196, 0.134, 0.003],
-    [1.33, 0.194, 0.129, 0], [1.4, 0.163, 0.106, -0.009], [1.46, 0.092, 0.084, -0.016], [1.5, 0.07, 0.075, -0.018]],
+  body: [[0.66, 0.222, 0.154, -0.006], [0.82, 0.209, 0.146, -0.006], [0.95, 0.193, 0.132, -0.004], [1.1, 0.180, 0.119, 0], [1.24, 0.188, 0.133, 0.006],
+    [1.33, 0.183, 0.122, 0], [1.4, 0.159, 0.101, -0.009], [1.46, 0.092, 0.084, -0.016], [1.5, 0.07, 0.075, -0.018]],
   yoke: [0.06, 0.058], blend: 0.034,
-  arm: [[-0.05, 0.066], [0.06, 0.071], [0.2, 0.065], [0.34, 0.058], [0.45, 0.054], [0.474, 0.053], [0.486, 0.0415], [0.56, 0.0405]],
+  arm: [[-0.05, 0.061], [0.06, 0.064], [0.2, 0.058], [0.34, 0.053], [0.45, 0.050], [0.474, 0.049], [0.486, 0.0395], [0.56, 0.0385]],
 });
 
+const polo = upper({
+  body: [[.75,.204,.142,-.006],[.9,.202,.137,-.005],[1.09,.183,.12,0],[1.24,.188,.132,.005],
+    [1.33,.183,.122,0],[1.4,.159,.101,-.009],[1.46,.092,.084,-.016],[1.5,.07,.075,-.018]],
+  yoke: [.06,.058], blend: .034,
+  arm: [[-.05,.061],[.06,.068],[.16,.063],[.19,.059],[.25,.059]],
+});
+const opening = (type, bottom, angle) => {
+  const hole = neckHole(NECKLINES[type]);
+  return (p) => Math.max(hole(p), p[2] > 0 ? Math.min((p[1] - bottom) * angle - Math.abs(p[0]), .03) : -.05);
+};
+
 export const GARMENTS = {
+  tee: {
+    ...tee, bottoms: 'trousers', sleeveEnd: .215, neck: neckHole(NECKLINES.tee),
+    hem: (p) => .842 - p[1],
+  },
+  polo: {
+    ...polo, bottoms: 'trousers', sleeveEnd: .211, neck: opening('polo', 1.385, .37),
+    hem: (p) => .827 - .014 * smoothstep(.015,-.07,p[2]) - p[1],
+  },
+  tunique: {
+    ...shirt, bottoms: 'trousers', sleeveEnd: .39, neck: neckHole(NECKLINES.tunique),
+    hem: (p) => .805 + .016 * smoothstep(.17,.21,Math.abs(p[0])) - p[1],
+  },
   maillot: {
     ...jersey, bottoms: 'shorts', sleeveEnd: 0.215,
     neck: neckHole(NECKLINES.maillot),
@@ -139,7 +174,7 @@ export const GARMENTS = {
   },
   chemise: {
     ...shirt, bottoms: 'trousers', sleeveEnd: UPPER_ARM + FOREARM - 0.004,
-    neck: (p) => Math.max(neckHole(NECKLINES.chemise)(p), p[2] > 0 ? Math.min((p[1] - 1.352) * 0.3 - Math.abs(p[0]), 0.03) : -0.05),
-    hem: (p) => 0.765 + 0.075 * Math.min(1, (p[0] / 0.2) ** 2) - (p[2] < 0 ? 0.015 : 0) * (1 - Math.min(1, (p[0] / 0.2) ** 2)) - p[1],
+    neck: opening('chemise', 1.378, .36),
+    hem: (p) => .838 + .043 * Math.min(1, (p[0] / .20) ** 2) - .022 * smoothstep(.02,-.1,p[2]) - p[1],
   },
 };

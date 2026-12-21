@@ -2,6 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { EXAMPLES } from '../src/config.js';
+import { MeshPhysicalMaterial } from 'three';
+import { applyWeave, cutPosition, fitPattern, WEAVES, weaveOf } from '../src/garment/tailoring.js';
+import { weaveTexture } from '../src/garment/fabric.js';
+import { MODELS, WAIST, bottomsOf, buttonColor, hemOf } from '../src/garment/models.js';
+import { createBelt } from '../src/body/belt.js';
+import { ARM_DIR, restPos } from '../src/body/skeleton.js';
+import { tailorBottom } from '../src/body/mannequin.js';
 import { contrast } from '../src/core/color.js';
 import { parseGeometry } from '../src/core/geometry.js';
 import { ATLAS, collarUV, REGION, sleeveUV, torsoUV, uvFor } from '../src/garment/atlas.js';
@@ -14,6 +21,147 @@ import { snapAngle, stretchTo } from '../src/studio/pick.js';
 const file = readFileSync(new URL('../src/assets/geometrie.bin', import.meta.url));
 const geo = parseGeometry(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const chemise = INITIAL.design, maillot = EXAMPLES.find((e) => e.id === 'cometes').design;
+
+describe('porté et proportions', () => {
+  it.each([
+    ['chemise', .578, 7, 5], ['tee', .234, 0, 0], ['polo', .229, 2, 2],
+    ['maillot', .234, 0, 0], ['tunique', .428, 7, 5],
+  ])('%s conserve les manches et bloque le pan sous la ceinture', (type, sleeve, all, visible) => {
+    const source = geo.garments[type], p = source.position, [x,y] = restPos('armL');
+    const design = { type, port: 'rentre', bottom: 'shorts', corps: '#ffffff' };
+    const loose = { ...design, port: 'libre' };
+    expect(fitPattern(source, loose).position).toBe(p);
+    expect(source.buttons.length / 3).toBe(all);
+    expect(bottomsOf(design)).toBe('trousers');
+    expect(bottomsOf(loose)).toBe('shorts');
+    expect(hemOf(loose)[0]).toBeLessThan(WAIST);
+    expect(hemOf(design)[0]).toBeGreaterThan(WAIST + .075);
+    expect(offered('col', type)).toBe(Boolean(MODELS[type].collar));
+    expect(buttonColor(design)).toBe(type === 'polo' ? design.corps : '#caa66b');
+    let length = 0;
+    source.simIndex.forEach((i, k) => {
+      if (source.uv[2*k+1] < .44) length = Math.max(length, (Math.abs(p[3*i])-x)*ARM_DIR[0] + (p[3*i+1]-y)*ARM_DIR[1]);
+    });
+    expect(length).toBeCloseTo(sleeve, 2);
+    for (const coupe of ['ample', 'droite', 'cintree']) {
+      const fitted = fitPattern(source, { ...design, coupe });
+      expect(fitted.buttons.length / 3).toBe(visible);
+      const tail = fitted.slack.filter((_, i) => p[3*i+1] < WAIST && Math.abs(p[3*i]) < .25);
+      expect(tail.length).toBeGreaterThan(100);
+      expect(Math.max(...tail)).toBe(0);
+      expect(fitted.position.every(Number.isFinite)).toBe(true);
+      expect(fitted.position).not.toBe(p);
+    }
+  });
+  it('remonte un logo bas sans perdre la position choisie pour le porté sorti', () => {
+    const at = torsoUV(REGION.front, 0, .91), saved = { coeur: { at, angle: 45 } };
+    expect(resolvePlacements({ ...chemise, port: 'rentre' }, saved)[0].at[1]).toBeGreaterThan(at[1]);
+    expect(resolvePlacements({ ...chemise, port: 'libre' }, saved)[0].at).toEqual(at);
+  });
+  it('réserve la ceinture au pantalon porté avec un haut rentré', () => {
+    const belt = createBelt();
+    expect(bottomsOf(maillot)).toBe('shorts');
+    expect(bottomsOf({type:'tee'})).toBe('trousers');
+    belt.update(resolveDesign(chemise));
+    expect(belt.root.visible).toBe(true);
+    belt.update(resolveDesign(maillot));
+    expect(belt.root.visible).toBe(false);
+    const strap = belt.root.getObjectByName('Laniere');
+    expect(strap.geometry.attributes.uv).toBeDefined();
+    expect(strap.material.map.image.width).toBe(256);
+    expect(strap.material.normalMap.image.width).toBe(256);
+  });
+
+  it('entre la chemise dans le pantalon avec un devant calme et des plis sur les flancs', () => {
+    const source = geo.garments.chemise;
+    for (const coupe of ['cintree', 'droite', 'ample']) {
+      const fitted = fitPattern(source, { type: 'chemise', port: 'rentre', coupe, corps: '#ffffff' });
+      expect(fitted.fold).toHaveLength(source.position.length / 3);
+      expect(fitted.fold.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)).toBe(true);
+      let maxRimR = 0, frontSum = 0, frontN = 0, flankSum = 0, flankN = 0;
+      for (let i = 0; i < fitted.position.length; i += 3) {
+        const sx = source.position[i], sy = source.position[i + 1];
+        if (Math.abs(sx) > .25) continue;
+        const x = fitted.position[i], y = fitted.position[i + 1], z = fitted.position[i + 2];
+        if (sy >= WAIST + .011 && sy <= WAIST + .019) {
+          const r = (Math.abs(x / .174) ** 2.3 + Math.abs((z + .008) / .109) ** 2.3) ** (1 / 2.3);
+          maxRimR = Math.max(maxRimR, r);
+        }
+        if (sy >= WAIST + .04 && sy <= WAIST + .10) {
+          const f = fitted.fold[i / 3];
+          if (Math.abs(x) < .03 && z > .05) { frontSum += f; frontN++; }
+          if (Math.abs(x) > .12) { flankSum += f; flankN++; }
+        }
+      }
+      expect(maxRimR).toBeGreaterThan(.85);
+      expect(maxRimR).toBeLessThan(1.0);
+      expect(flankSum / flankN).toBeGreaterThan(frontSum / frontN);
+    }
+  });
+});
+
+describe('coupe et textile', () => {
+  it('modifie la taille symétriquement sans déplacer le col ni les poignets', () => {
+    const p = new Float32Array([.18,1.112,.12, -.18,1.112,.12, .07,1.42,.02, .45,1.12,.01]);
+    const original = p.slice(), ample = cutPosition(p, 'ample'), slim = cutPosition(p, 'cintree');
+    expect(cutPosition(p, 'droite')).toEqual(original);
+    expect(slim[0]).toBeLessThan(original[0]);
+    expect(ample[0]).toBeGreaterThan(original[0]);
+    for (const result of [slim, ample]) {
+      expect(result[0]).toBe(-result[3]);
+      expect(result.slice(6)).toEqual(original.slice(6));
+    }
+    expect(p).toEqual(original);
+  });
+
+  it('sépare les jambes du short jusqu’à l’entrejambe', () => {
+    const { position, index } = geo.bottoms.shorts;
+    let bridges = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const tri = [index[i],index[i+1],index[i+2]];
+      if (tri.some((v) => position[3*v+1] > .68)) continue;
+      if (tri.some((v) => position[3*v] > 0) && tri.some((v) => position[3*v] < 0)) bridges++;
+    }
+    expect(bridges).toBe(0);
+    expect(tailorBottom(geo.bottoms.shorts, 'shorts')).toBe(geo.bottoms.shorts);
+    const pants = tailorBottom(geo.bottoms.trousers, 'trousers');
+    expect(pants.position.some((v, i) => v !== geo.bottoms.trousers.position[i])).toBe(true);
+    expect(pants.position.every(Number.isFinite)).toBe(true);
+  });
+
+  it.each([chemise,maillot])('applique les trois rendus au col et au corps du $type', (design) => {
+    const material = new MeshPhysicalMaterial(), collarMaterial = new MeshPhysicalMaterial();
+    const uniforms = { uDetailAmp: {}, uDetailScale: {}, uDetail: {}, uWeaveGrain: {}, uRoughVar: {}, uFoldAmp: {} };
+    for (const [tissu, sample] of Object.entries(WEAVES[design.type])) {
+      applyWeave({ material, collarMaterial, uniforms, detailFor: weaveTexture }, resolveDesign({ ...design, tissu }));
+      expect(material.roughness).toBe(sample.rough);
+      expect(material.specularIntensity).toBe(sample.spec);
+      expect(material.specularIntensity).toBeLessThan(0.5);
+      expect(collarMaterial.sheen).toBe(sample.sheen);
+      expect(collarMaterial.sheenRoughness).toBe(sample.sheenRough);
+      expect(uniforms.uDetailAmp.value).toBe(sample.bump);
+      expect(uniforms.uDetailScale.value).toBe(sample.scale);
+      expect(uniforms.uWeaveGrain.value).toBe(sample.grain);
+      expect(uniforms.uRoughVar.value).toBe(sample.roughVar);
+      expect(uniforms.uFoldAmp.value).toBe(sample.foldAmp);
+      expect(uniforms.uDetail.value.image.width).toBe(256);
+    }
+    expect(weaveOf({ type: design.type })).toBe(WEAVES[design.type].uni);
+  });
+
+  it('génère une texture d’armure distincte et en cache pour chaque tissage', () => {
+    const names = ['popeline', 'lin', 'satin', 'jersey', 'pique', 'mesh', 'serge'];
+    const textures = names.map((name) => weaveTexture(name));
+    textures.forEach((tex, i) => {
+      expect(tex).toBe(weaveTexture(names[i]));
+      expect(tex.image.width).toBe(256);
+      expect(tex.image.height).toBe(256);
+      expect(tex.image.data.length).toBe(256 * 256 * 4);
+    });
+    expect(textures[0].image.data).not.toEqual(textures[1].image.data);
+    expect(textures[2].image.data).not.toEqual(textures[5].image.data);
+  });
+});
 
 describe('patron', () => {
   it('range chaque emplacement sur sa pièce', () => {
@@ -119,6 +267,18 @@ describe('état', () => {
     expect(seen).toHaveBeenCalledTimes(2);
     expect(store.get().step).toBe('tenue');
   });
+  it('quitte l’onglet Flocage en passant sur un haut autre que le maillot', () => {
+    const store = createStore();
+    store.dispatch('setDesign', { type: 'maillot' });
+    store.dispatch('set', { tab: 'flocage' });
+    expect(store.get().tab).toBe('flocage');
+    store.dispatch('applyExample', 'mirabelle');
+    expect(store.get().tab).toBe('logo');
+    store.dispatch('setDesign', { type: 'maillot' });
+    store.dispatch('set', { tab: 'flocage' });
+    store.dispatch('setDesign', { type: 'polo' });
+    expect(store.get().tab).toBe('logo');
+  });
 });
 
 describe('tissu', () => {
@@ -145,6 +305,26 @@ describe('tissu', () => {
     const cloth = make();
     cloth.step(0.1, []); cloth.reset();
     expect([...cloth.pos]).toEqual([...position]);
+  });
+  it('bloque les points ancrés, adapte la physique et mesure la flexion des plis', () => {
+    const slack = new Float32Array(N * N).fill(0.18);
+    for (let x = 0; x < N; x++) { slack[x] = 0; slack[(N - 1) * N + x] = 0; }
+    const cloth = createCloth({ position, tris, slack, groups: new Uint8Array(N * N) });
+    cloth.goal.set(position);
+    for (let x = 0; x < N; x++) cloth.goal[3 * ((N - 1) * N + x) + 2] *= 0.82;
+    cloth.reset();
+    cloth.setParams({ gravity: 1.4, bend: 0.06, follow: 0.005 });
+    for (let i = 0; i < 40; i++) cloth.step(1 / 60, []);
+    for (let x = 0; x < N; x++) {
+      expect(cloth.pos[3 * x]).toBe(position[3 * x]);
+      expect(cloth.pos[3 * x + 1]).toBe(position[3 * x + 1]);
+      expect(cloth.pos[3 * x + 2]).toBe(position[3 * x + 2]);
+    }
+    const mid = Math.floor(N / 2) * N + Math.floor(N / 2);
+    const freeDrop = position[3 * mid + 1] - cloth.pos[3 * mid + 1];
+    expect(freeDrop).toBeGreaterThan(0.01);
+    expect(cloth.crease.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)).toBe(true);
+    expect(Math.max(...cloth.crease)).toBeGreaterThan(0);
   });
 });
 

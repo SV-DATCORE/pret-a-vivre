@@ -11,16 +11,16 @@ export const THREADS = [
 export const hexOf = (id) => THREADS.find((t) => t.id === id)?.hex ?? id;
 
 export const SETS = {
-  travail: { label: 'Bleu de travail', wall: '#2f57c9', floor: '#2f57c9', key: 2.15, ambient: 0.42, accent: '#f7bd16', spot: 0 },
-  craie: { label: 'Craie', wall: '#e4e1da', floor: '#e4e1da', key: 1.9, ambient: 0.5, accent: '#e2382d', spot: 0 },
-  nuit: { label: 'Nuit de défilé', wall: '#0e1830', floor: '#101c38', key: 0.55, ambient: 0.16, accent: '#f7bd16', spot: 1 },
+  travail: { label: 'Salon bleu', wall: '#214988', floor: '#14284c', key: 2.15, ambient: 0.42, accent: '#f7bd16', spot: 0 },
+  craie: { label: 'Galerie perle', wall: '#e4dacc', floor: '#ac9c84', key: 1.9, ambient: 0.5, accent: '#e2382d', spot: 0 },
+  nuit: { label: 'Nuit couture', wall: '#37182e', floor: '#170f1b', key: 0.85, ambient: 0.23, accent: '#f7bd16', spot: 1 },
 };
 export const SKINS = [{ label: 'Ébène', hex: '#5e3829' }, { label: 'Acajou', hex: '#8f573b' }, { label: 'Miel', hex: '#c0845a' }, { label: 'Sable', hex: '#e2b08c' }, { label: 'Ivoire', hex: '#f3d6c2' }];
 export const HAIRS = [{ id: 'boucles', label: 'Boucles' }, { id: 'chignon', label: 'Chignon' }, { id: 'carre', label: 'Carré' }, { id: 'court', label: 'Court' }];
 export const FONTS = [
   { id: 'Bagel Fat One', label: 'Rond' }, { id: 'Graduate', label: 'Universitaire' }, { id: 'Yellowtail', label: 'Cursive' }, { id: 'Archivo Variable', label: 'Bâton', weight: 800 },
 ];
-export const ANIMATIONS = { defiler: 'Défiler', tourner: 'Tourner', poser: 'Poser' };
+export const ANIMATIONS = { defiler: 'Défiler', tourner: 'Tourner', poser: 'Poser', catalogue: 'Catalogue' };
 export const FINISHES = { broderie: 'Broderie', impression: 'Impression' };
 
 const svg = (body) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="800" height="800">${body}</svg>`)}`;
@@ -31,11 +31,11 @@ const VAGUE = svg('<circle cx="200" cy="200" r="168" fill="#14543f"/><path d="M6
 
 export const LOGOS = { datcore: { label: 'SV DATCORE', src: './logos/svdatcore.png' }, comete: { src: COMETE }, mirabelle: { src: MIRABELLE }, toucan: { src: TOUCAN }, vague: { src: VAGUE } };
 
-const base = { numero: '', nom: '', finition: 'broderie' };
+const base = { port: 'libre', coupe: 'droite', tissu: 'uni', galon: 'simple', poche: false, numero: '', nom: '', finition: 'broderie' };
 export const EXAMPLES = [
-  { id: 'datcore', title: 'SV DATCORE', note: 'Chemise d’équipe, brodée au cœur', logo: { kind: 'demo', id: 'datcore' }, design: { ...base, type: 'chemise', corps: 'craie', second: 'ciel', manches: 'craie', bas: 'encre', motif: 'uni', zones: ['coeur'] } },
-  { id: 'cometes', title: 'Les Comètes FC', note: 'Maillot de match imprimé', logo: { kind: 'demo', id: 'comete' }, design: { ...base, type: 'maillot', corps: 'coquelicot', second: 'bouton-dor', manches: 'coquelicot', bas: 'encre', motif: 'echarpe', zones: ['coeur', 'manche'], numero: '10', nom: 'COMÈTE', finition: 'impression' } },
-  { id: 'mirabelle', title: 'Hôtel Mirabelle', note: 'Uniforme d’accueil, col brodé', logo: { kind: 'demo', id: 'mirabelle' }, design: { ...base, type: 'chemise', corps: 'sapin', second: 'bouton-dor', manches: 'sapin', bas: 'craie', motif: 'uni', zones: ['col', 'col2', 'dos'] } },
+  { id: 'datcore', title: 'SV DATCORE', note: 'Chemise d’équipe, brodée au cœur', logo: { kind: 'demo', id: 'datcore' }, design: { ...base, type: 'chemise', port: 'rentre', coupe: 'cintree', galon: 'contraste', poche: true, corps: 'craie', second: 'ciel', manches: 'craie', bas: 'encre', motif: 'uni', zones: ['coeur'] } },
+  { id: 'cometes', title: 'Les Comètes FC', note: 'Maillot de match imprimé', logo: { kind: 'demo', id: 'comete' }, design: { ...base, type: 'maillot', galon: 'filet', tissu: 'brillant', corps: 'coquelicot', second: 'bouton-dor', manches: 'coquelicot', bas: 'encre', motif: 'echarpe', zones: ['coeur', 'manche'], numero: '10', nom: 'COMÈTE', finition: 'impression' } },
+  { id: 'mirabelle', title: 'Hôtel Mirabelle', note: 'Uniforme d’accueil, col brodé', logo: { kind: 'demo', id: 'mirabelle' }, design: { ...base, type: 'chemise', galon: 'filet', tissu: 'brillant', corps: 'sapin', second: 'bouton-dor', manches: 'sapin', bas: 'craie', motif: 'uni', zones: ['col', 'col2', 'dos'] } },
   { id: 'toucan', title: 'Café Toucan', note: 'Marinière de service', logo: { kind: 'demo', id: 'toucan' }, design: { ...base, type: 'maillot', corps: 'craie', second: 'lagon', manches: 'craie', bas: 'lagon', motif: 'bandes', zones: ['torse'], finition: 'broderie' } },
-  { id: 'vague', title: 'Club de la Vague', note: 'Moitié-moitié, brodé partout', logo: { kind: 'demo', id: 'vague' }, design: { ...base, type: 'maillot', corps: 'malabar', second: 'menthe', manches: 'craie', bas: 'sapin', motif: 'moitie', zones: ['coeur', 'manche', 'dos'] } },
+  { id: 'vague', title: 'Club de la Vague', note: 'Moitié-moitié, brodé partout', logo: { kind: 'demo', id: 'vague' }, design: { ...base, type: 'maillot', tissu: 'mat', galon: 'contraste', corps: 'malabar', second: 'menthe', manches: 'craie', bas: 'sapin', motif: 'moitie', zones: ['coeur', 'manche', 'dos'] } },
 ];

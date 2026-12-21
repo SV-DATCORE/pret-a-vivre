@@ -9,7 +9,7 @@ import './style.css';
 import { NAME } from './config.js';
 import { download as makeFile } from './export/index.js';
 import { checkFile, prepareLogo } from './logo/pipeline.js';
-import { createStore } from './state.js';
+import { createStore, INITIAL } from './state.js';
 import { createStudio } from './studio.js';
 import { createFilm } from './ui/film.js';
 import { createFrameLoop } from './ui/frame-loop.js';
@@ -18,15 +18,15 @@ import { createLogoPanel } from './ui/panels/logo.js';
 import { createOutfitPanel } from './ui/panels/outfit.js';
 import { createShowPanel } from './ui/panels/show.js';
 import { bindPointer } from './ui/pointer.js';
-import { createShell, STEPS } from './ui/shell.js';
+import { createShell, isMobile, STEPS } from './ui/shell.js';
 import { createSound } from './ui/sound.js';
 import { createSpoolPicker, createSpoolRenderer } from './ui/spools.js';
 import { createWindowMode } from './ui/window-mode.js';
 
 const FACES = ['400 40px "Bagel Fat One"', '400 40px Graduate', '400 40px Yellowtail', '800 40px "Archivo Variable"', '500 16px "Archivo Variable"'];
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml';
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const store = createStore(), sound = createSound(), known = (step) => STEPS.some((s) => s.id === step);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mobile = isMobile();
+const store = createStore({ ...INITIAL, window: mobile, sound: true }), sound = createSound(), known = (step) => STEPS.some((s) => s.id === step);
 const go = (step) => store.dispatch('set', { step });
 const picker = Object.assign(document.createElement('input'), { type: 'file', accept: ACCEPT });
 const shell = createShell({ store, go, pickFile: () => picker.click() });
@@ -103,15 +103,25 @@ function keepFocus(held) {
 }
 
 function connect({ studio, loop, panels, windowMode }) {
+  const syncWindow = () => { shell.update(store.get(), windowMode.camera); panels.defile?.update(store.get()); };
+  shell.bind({
+    onLayout: () => loop.measure(),
+    onCamera: async (btn) => {
+      btn.disabled = true;
+      try {
+        if (windowMode.camera) windowMode.stopCamera();
+        else { if (!store.get().window) store.dispatch('set', { window: true }); await windowMode.startCamera(); }
+      } catch (e) { shell.notify(e.message); }
+      btn.disabled = false; syncWindow();
+    },
+  });
   const show = (state, before) => {
     const held = document.activeElement ?? document.body, moved = state.step !== before?.step;
-    shell.update(state);
-    if (before && state.window !== before.window) { if (state.window) windowMode.start(); else windowMode.stop(); }
-    // Le bouton de la caméra n'existe que sur le défilé : elle s'éteint avec lui.
-    if (moved && before?.step === 'defile') windowMode.stopCamera();
-    const panel = panels[state.step];
-    if (panel && panel.root.parentNode !== shell.panel) { shell.panel.replaceChildren(panel.root); shell.panel.scrollTop = 0; }
-    shell.panel.hidden = !panel;
+    shell.update(state, windowMode.camera);
+    if (state.window !== Boolean(before?.window)) { if (state.window) windowMode.start(); else windowMode.stop(); }
+    // Sur grand écran, le bouton de la caméra n'existe que sur le défilé : elle s'éteint avec lui.
+    if (moved && before?.step === 'defile' && !isMobile()) windowMode.stopCamera();
+    shell.showPanel(panels[state.step], moved);
     Object.values(panels).forEach((p) => p.update(state, before));
     if (moved) { loop.measure(); if (before) keepFocus(held); }
     if (state.sound !== before?.sound) sound.setOn(state.sound);
@@ -119,7 +129,8 @@ function connect({ studio, loop, panels, windowMode }) {
   store.subscribe(show); show(store.get());
   bindPointer({ canvas: shell.canvas, studio, store, onExample: (id) => panels.exemples.select(id), onPlace: panels.tenue.place });
   bindHistory(); bindFiles();
-  ['pointerdown', 'keydown'].forEach((type) => addEventListener(type, () => sound.wake(), { capture: true }));
+  if (store.get().sound && navigator.userActivation?.hasBeenActive) sound.wake();
+  ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((type) => addEventListener(type, () => sound.wake(), { capture: true }));
   document.addEventListener('click', (e) => { if (e.target.closest('button, label')) sound.play('clic'); });
 }
 
@@ -128,15 +139,20 @@ async function start() {
   const panels = {};
   const hooks = { progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
   const studio = await createStudio({ canvas: shell.canvas, store, calm, emit: (name, value) => hooks[name]?.(value) });
-  const windowMode = createWindowMode({ rig: studio.rig, canvas: shell.canvas, onLost: () => { panels.defile.update(store.get()); shell.notify('La caméra s’est arrêtée. L’effet fenêtre continue avec la souris.'); } });
+  const syncCamera = () => { shell.update(store.get(), windowMode.camera); panels.defile?.update(store.get()); };
+  const windowMode = createWindowMode({
+    rig: studio.rig, canvas: shell.canvas, onChange: syncCamera,
+    onLost: () => { syncCamera(); shell.notify(isMobile() ? 'La caméra s’est arrêtée. L’effet fenêtre continue avec l’inclinaison.' : 'La caméra s’est arrêtée. L’effet fenêtre continue avec la souris.'); },
+  });
   const loop = createFrameLoop({ studio, insets: () => shell.insets(store.get().step), pickers: () => panels[store.get().step]?.spools ?? [], drawSpools: createSpoolRenderer(studio) });
   const context = { store, studio, go, windowMode, download: createDownloader(studio, loop), notify: shell.notify, pickFile: () => picker.click(), spoolPicker: createSpoolPicker };
   Object.assign(panels, { logo: createLogoPanel(context), tenue: createOutfitPanel(context), defile: createShowPanel(context), exemples: createExamplesPanel(context) });
   connect({ studio, loop, panels, windowMode });
   loop.measure(); loop.resume(); shell.open();
+  if (mobile) windowMode.startCamera().catch(() => {});
   const asked = location.hash.slice(1);
   if (known(asked)) go(asked); else playIntro(studio).catch((e) => shell.notify(e.message));
-  if (import.meta.env.DEV) Object.assign(window, { studio, store, loop, makeFile, sound });
+  if (import.meta.env.DEV) Object.assign(window, { studio, store, loop, makeFile, sound, windowMode });
   document.body.dataset.ready = 'true';
 }
 

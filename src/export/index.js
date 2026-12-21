@@ -1,10 +1,12 @@
 // Point d'entrée des téléchargements : une tenue (la création ou un exemple) et un format.
+import { exportBoard } from './board.js';
 import { exportImage, exportLogo, IMAGE } from './image.js';
 import { exportModel } from './model.js';
 import { saveBlob, slug } from './files.js';
 import { exportVideo, VIDEO } from './video.js';
 
 export const FORMATS = {
+  fiche: { label: 'Fiche designer', detail: 'Face, dos, détails et palette · PNG', busy: 'Préparation de la fiche designer', run: exportBoard, suffix: 'fiche-designer' },
   image: { label: 'Image', detail: `PNG, ${IMAGE.w} × ${IMAGE.h}`, busy: 'Séance photo en cours', run: exportImage, suffix: 'photo' },
   video: { label: 'Vidéo', detail: `MP4 vertical, ${Math.round(VIDEO.seconds)} s`, busy: 'Tournage du défilé', run: exportVideo, suffix: 'defile' },
   modele: { label: 'Modèle 3D', detail: 'GLB animé', busy: 'Assemblage du modèle 3D', run: exportModel, suffix: 'modele-3d' },

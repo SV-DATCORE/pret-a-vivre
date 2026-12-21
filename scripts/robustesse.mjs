@@ -66,10 +66,11 @@ check('sans encodeur, l’atelier reprend', await page.evaluate(() => !window.lo
 await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 90000 }); await page.waitForTimeout(5000);
 
 // Dépôt et retour arrière pendant un tournage, puis annulation.
-await page.getByRole('button', { name: /^Vidéo/ }).click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Vidéo/ }).click();
+await page.waitForFunction(() => document.querySelector('#tournage')?.open && document.querySelector('#tournage progress')?.value > 0, null, { timeout: 60000 });
 const before = await page.evaluate(() => ({ logo: window.store.get().logo, step: window.store.get().step }));
 await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="red"/></svg>'], 'x.svg', { type: 'image/svg+xml' })); window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true })); history.back(); });
-await page.waitForTimeout(2500);
+await page.waitForTimeout(1500);
 check('rien ne change pendant un tournage', await page.evaluate((b) => document.querySelector('#tournage').open && JSON.stringify(b.logo) === JSON.stringify(window.store.get().logo) && b.step === window.store.get().step, before));
 await page.getByRole('button', { name: 'Annuler' }).click();
 await page.waitForFunction(() => !document.querySelector('#tournage').open, null, { timeout: 60000 });

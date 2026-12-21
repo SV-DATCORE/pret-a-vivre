@@ -27,15 +27,21 @@ function createWindowControls({ store, windowMode, notify }) {
 
 export function createShowPanel({ store, download, windowMode, notify }) {
   const set = (key) => (value) => store.dispatch('set', { [key]: value });
-  const move = choices({ legend: 'Mouvement', hideLegend: true, kind: 'bascule', options: Object.entries(ANIMATIONS).map(([id, label]) => ({ id, label })), onChange: set('animation') });
+  const move = choices({ legend: 'Mouvement', hideLegend: true, kind: 'bascule mouvements', options: Object.entries(ANIMATIONS).map(([id, label]) => ({ id, label })), onChange: set('animation') });
   const skin = choices({ legend: 'Teint', kind: 'ronds', options: SKINS.map((s, i) => ({ id: i, title: s.label, content: [round(s.hex), h('span', { class: 'invisible' }, s.label)] })), onChange: set('skin') });
   const hair = choices({ legend: 'Coiffure', kind: 'puces', options: HAIRS, onChange: set('hair') });
-  const decor = choices({ legend: 'Décor', kind: 'puces', options: Object.entries(SETS).map(([id, s]) => ({ id, content: h('span', { class: 'partie' }, h('i', { class: 'pastille', style: { background: s.wall } }), s.label) })), onChange: set('set') });
+  const jewelry = choices({ legend: 'Boucles d’oreilles', kind: 'puces', options: [{ id: 'sans', label: 'Sans' }, { id: 'creoles', label: 'Créoles' }, { id: 'perles', label: 'Perles' }], onChange: set('bijoux') });
+  const decor = choices({
+    legend: 'Décor', kind: 'decors', onChange: set('set'),
+    options: Object.entries(SETS).map(([id, s]) => ({
+      id, content: [h('i', { class: `baie ${id}`, 'aria-hidden': 'true' }), s.label],
+    })),
+  });
   const vitrine = createWindowControls({ store, windowMode, notify });
-  const root = h('div', { class: 'panneau' }, h('h2', { tabindex: '-1' }, 'Le défilé'), move.root, skin.root, hair.root, decor.root, vitrine.root,
+  const root = h('div', { class: 'panneau' }, h('h2', { tabindex: '-1' }, 'Le défilé'), move.root, decor.root, skin.root, hair.root, jewelry.root, vitrine.root,
     h('h3', {}, 'Télécharger'), downloadRows((format) => download({ format }), 'Télécharger votre création'));
   return {
     root, spools: [],
-    update(state) { move.set(state.animation); skin.set(state.skin); hair.set(state.hair); decor.set(state.set); vitrine.update(state.window); },
+    update(state) { move.set(state.animation); skin.set(state.skin); hair.set(state.hair); jewelry.set(state.bijoux); decor.set(state.set); vitrine.update(state.window); },
   };
 }
