@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cleanCreation } from '../src/vestiaire/creation.js';
 import { isLate, isMoulded, jackets, MODELS, partsOf, recuts, tucks, vesteDesign, vesteOf, VESTES } from '../src/garment/models.js';
 import { actions, createStore, INITIAL } from '../src/state.js';
-import { createDressing, createPatience, shownVeste } from '../src/studio/rayons.js';
+import { createDressing, createPatience, isFetching, shownVeste } from '../src/studio/rayons.js';
 import { createHistory } from '../src/vue/historique.js';
 
 const files = { crayon: '/crayon', large: '/large', blouse: '/blouse', blazer: '/blazer' };
@@ -32,6 +32,14 @@ describe('rayons', () => {
     await expect(vestes.open('blazer')).rejects.toThrow('Vérifiez la connexion');
     expect(vestes.get('blazer')).toBeNull();
     expect(await vestes.open('blazer')).toMatchObject({ type: 'veste-blazer' });
+  });
+  it('dit quand une pièce de la tenue se charge encore', async () => {
+    const shelves = dressing(part), design = { ...INITIAL.design, type: 'blouse', bottom: 'crayon', veste: undefined };
+    expect(isFetching(shelves, { ...design, type: 'chemise', bottom: 'trousers' })).toBe(false); expect(isFetching(shelves, design)).toBe(true);
+    await shelves.tops.open('blouse'); expect(isFetching(shelves, design)).toBe(true);
+    await shelves.drapes.open('crayon'); expect(isFetching(shelves, design)).toBe(false);
+    const over = { ...design, type: 'chemise', veste: 'blazer' }; expect(isFetching(shelves, over)).toBe(true);
+    await shelves.vestes.open('blazer'); expect(isFetching(shelves, over)).toBe(false);
   });
   it('un haut se range avec les autres avant son premier essayage', async () => {
     const { tops, geo, opened } = dressing(part);

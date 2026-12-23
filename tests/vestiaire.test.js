@@ -173,6 +173,13 @@ describe('vestiaire', () => {
     const back = setup({ rows: [...t.memory.rows.values()] }); expect(await back.vestiaire.wake()).toBe(true);
     expect(creationOf(back.store.get())).toEqual(creationOf(t.store.get())); expect(back.vestiaire.items).toEqual([]);
   });
+  it('une pièce ou un corps qui ne se charge pas ne remplace rien dans la mémoire', async () => {
+    const worn = { ...mine, silhouette: 'ronde', design: { ...mine.design, type: 'chemise', bottom: 'crayon' } }, row = { id: DRAFT, date: 5, creation: worn, file: null };
+    const t = setup({ rows: [row] }); expect(await t.vestiaire.wake()).toBe(true); await t.settle();
+    t.store.dispatch('refuse', 'bottom', 'crayon', 'trousers'); t.store.dispatch('withdraw', 'elancee'); await t.settle();
+    expect(t.store.get()).toMatchObject({ silhouette: 'elancee', design: { bottom: 'trousers' } });
+    expect(t.memory.rows.get(DRAFT).creation).toMatchObject({ silhouette: 'ronde', design: { bottom: 'crayon' } });
+  });
   it('n’écrit rien tant que le visiteur n’a rien changé', async () => {
     const t = setup(); expect(await t.vestiaire.wake()).toBe(false); t.store.dispatch('set', { step: 'tenue', sound: false }); await t.settle();
     expect(t.memory.rows.size).toBe(0);

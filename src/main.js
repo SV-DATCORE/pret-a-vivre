@@ -98,7 +98,7 @@ async function go(step) {
     if (crossing && !calm) await shell.veil(true);
     if (turn !== turns) return;
     store.dispatch('set', { step });
-    if (home) { house.entrance.voyage.go(0); house.entrance.wake(); } else if (crossing && mobile) house.windowMode.startCamera().catch(() => { /* sans caméra, l'inclinaison suffit */ });
+    if (home) { house.entrance.voyage.go(0); house.entrance.wake(); } else if (crossing && mobile && store.get().window) house.windowMode.startCamera().catch(() => { /* sans caméra, l'inclinaison suffit */ });
     shell.open(); shell.veil(false);
   } catch (e) { if (turn === turns) { target = store.get().step; fail(e); } }
 }

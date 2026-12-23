@@ -84,8 +84,8 @@ export function createRender({ studio, store, host, notify, onSave }) {
       // Tant que la tenue bouge, l'atelier vit normalement. Ensuite seule la caméra répond.
       if (phase === 'charge' || phase === 'pose' || phase === 'panne') studio.advance(dt);
       else { rig.update(dt, mannequin.root.position); studio.arrange(); }
-      // Un corps en cours de chargement arrivera après : on ne fige pas le précédent.
-      if (phase === 'pose') { rest = timeline.busy || studio.recasting ? 0 : rest + dt; if (rest > REST) build(); }
+      // Un corps ou une pièce en cours de chargement arrivera après : on ne fige pas ce qui était porté.
+      if (phase === 'pose') { rest = timeline.busy || studio.recasting || studio.fetching ? 0 : rest + dt; if (rest > REST) build(); }
       if (phase === 'calcul') follow(dt);
     },
     render() {

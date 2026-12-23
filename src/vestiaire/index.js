@@ -72,7 +72,8 @@ export function createVestiaire({ store, memory, prepare, files, photo, warn = (
   const retain = (works) => { if (works === retained) return; retained = works; tell(); if (!works) warn(FORGETS); };
   const flush = () => { if (!timer) return; clearTimeout(timer); timer = 0; queue = queue.then(saveDraft).then(() => retain(true), (e) => { report(e); retain(false); }); };
   const later = () => { clearTimeout(timer); timer = setTimeout(flush, delay); };
-  store.subscribe((state, before) => { if (awake && available && KEPT.some((k) => state[k] !== before[k])) later(); });
+  // Une pièce ou un corps qui n'a pas pu se charger est remplacé à l'écran, pas dans la mémoire : la création revient entière avec le réseau.
+  store.subscribe((state, before, action) => { if (action !== 'refuse' && action !== 'withdraw' && awake && available && KEPT.some((k) => state[k] !== before[k])) later(); });
 
   /** Met une création à l'abri, sauf si elle l'est déjà ou si le visiteur n'y est pour rien. La limite ne compte pas ici : mieux vaut un cintre de trop. */
   async function stash(row, next) {

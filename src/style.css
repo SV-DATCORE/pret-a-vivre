@@ -142,6 +142,7 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .titre-modele { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 6px; }
 .titre-modele :is(.modeles, .aide) { grid-column: 1 / -1; }
 .porte .choix > span, .modeles .choix > span { padding: 2px 1px; min-height: 26px; font-size: 0.72rem; }
+.modeles .rangee { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .modeles .choix > span { font-size: clamp(0.64rem, 2.75vw, 0.73rem); }
 .mouvements .rangee { grid-template-rows: repeat(2, 1fr); }
 .mouvements .choix > span { min-height: 28px; padding: 3px 2px; font-size: clamp(0.66rem, 2.85vw, 0.74rem); }

@@ -23,7 +23,7 @@ import { createRunway } from './scene/runway.js';
 import { createStage } from './scene/stage.js';
 import { createWeaver } from './scene/weaver.js';
 import { createImported } from './studio/importees.js';
-import { createDressing, createPatience } from './studio/rayons.js';
+import { createDressing, createPatience, isFetching } from './studio/rayons.js';
 import { createParade } from './studio/parade.js';
 import { createRevers } from './studio/revers.js';
 import { createPicker } from './studio/pick.js';
@@ -194,6 +194,8 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
 
   store.subscribe(react);
   mannequin.setFinish(store.get().mannequin);
+  // Création reprise ou reçue avant le montage : sa salle et son corps ne sont plus un changement, on les pose ici.
+  stage.setMood(store.get().set); recast.to(store.get().silhouette);
   if (tops.has(store.get().design.type)) fetchTop(store.get().design.type);
   wardrobe.refreshDesign();
   show.update(0.016); wardrobe.reset();
@@ -206,6 +208,8 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     get garment() { return wardrobe.garment; },
     /** Le corps choisi se charge encore : celui de l'écran est le précédent. */
     get recasting() { return recast.busy; },
+    /** Une pièce choisie se charge encore : la tenue de l'écran est la précédente. */
+    get fetching() { return isFetching(parts, asked().design); },
     /** Salle affichée : celle du passage pendant le grand défilé, celle du visiteur sinon. */
     get decor() { return parade.look?.set ?? store.get().set; },
     /** Habille le mannequin d'une tenue cousue d'après un dessin. @param {{ geo: object, model: object, bas: object|null }} piece */

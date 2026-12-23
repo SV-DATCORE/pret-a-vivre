@@ -1,6 +1,6 @@
 // Les pièces du vestiaire : hauts, bas souples et vestes. Chacune a son fichier, chargé une seule fois, quand on la choisit.
 import { fileOf, isDraped } from '../garment/souples.js';
-import { drapedType, enrollDraped, isLate, isVeste, MODELS, vesteOf, vesteType } from '../garment/models.js';
+import { bottomsOf, drapedType, enrollDraped, isLate, isVeste, MODELS, vesteOf, vesteType } from '../garment/models.js';
 
 const MISSING = 'Cette pièce n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
 
@@ -54,6 +54,9 @@ export function shownVeste(design, worn, ready) {
   const asked = vesteOf(design);
   return !asked || ready(asked) ? asked : (worn && vesteOf({ ...design, veste: worn })) ?? null;
 }
+
+/** Une pièce de cette tenue n'est-elle pas encore chargée ? @param {ReturnType<typeof createDressing>} dressing @param {object} design */
+export const isFetching = ({ tops, drapes, vestes }, design) => [[tops, design.type], [drapes, bottomsOf(design)], [vestes, vesteOf(design)]].some(([shelf, kind]) => shelf.has(kind) && !shelf.get(kind));
 
 /**
  * La création telle qu'on peut la montrer : tant qu'un haut se charge, le mannequin garde ce qu'il porte.
