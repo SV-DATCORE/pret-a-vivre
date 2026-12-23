@@ -1,5 +1,9 @@
 # Prêt-à-Vivre
 
+> **Tous droits réservés, © 2026 SV DATCORE.** Ce dépôt se consulte, il ne se réutilise pas : toute utilisation demande d'abord l'autorisation écrite de SV DATCORE ou une licence payante. Écrivez à [contact@svdatcore.com](mailto:contact@svdatcore.com). Conditions complètes : [LICENSE](LICENSE).
+>
+> **All rights reserved.** You may read this repository, not reuse it. Any use requires prior written permission or a paid license from SV DATCORE.
+
 Une maison de couture en 3D. On y entre par une mer de soie, on passe par le chas d’une aiguille, on suit un fil rouge de la toile au podium. Au bout du fil, l’atelier : une pièce à choisir, sa coupe, sa matière, ses couleurs, une griffe brodée, puis un mannequin défile avec.
 
 Tout se passe dans le navigateur : ni serveur, ni compte, et aucun fichier ne quitte l'appareil.
@@ -155,8 +159,10 @@ Les tenues de référence sont dans `scripts/tenues.mjs`. `vestiaire.mjs` et `pe
 
 Les tests unitaires couvrent la logique (patron, logos, tissu, mouvements, broderie, lecture des dessins). Le rendu et les fichiers exportés se vérifient avec ces parcours.
 
-## Crédits
+## Licence
 
-Voir [CREDITS.md](CREDITS.md).
+Prêt-à-Vivre appartient à SV DATCORE et n'est pas un logiciel libre. Installer, copier, modifier, héberger, vendre ou réutiliser ce projet, ses modèles 3D, ses vêtements ou ses animations demande une autorisation écrite ou une licence payante, **avant** de commencer. Voir [LICENSE](LICENSE), et écrire à [contact@svdatcore.com](mailto:contact@svdatcore.com).
+
+Les éléments de tiers gardent leur propre licence : voir [CREDITS.md](CREDITS.md). Leurs mentions sont jointes au site construit, dans `licences.txt` (`scripts/licences.mjs`) ; toute nouvelle bibliothèque ou police livrée s'y ajoute.
 
 Powered by [SV DATCORE](https://svdatcore.com)

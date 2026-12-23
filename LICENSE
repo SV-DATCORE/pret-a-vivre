@@ -1,0 +1,163 @@
+LICENCE PROPRIÉTAIRE SV DATCORE
+Prêt-à-Vivre
+
+Copyright © 2026 SV DATCORE. Tous droits réservés.
+https://svdatcore.com
+
+(An English translation follows. The French text prevails.)
+
+
+1. CE QUI EST PROTÉGÉ
+
+« L'Œuvre » désigne tout le contenu de ce dépôt créé par ou pour SV DATCORE,
+dans toutes ses versions, passées et à venir : code source et code construit,
+modèles 3D, vêtements, patrons, silhouettes, animations, textures, sons,
+images, textes, rapports, interface et nom « Prêt-à-Vivre ».
+
+L'Œuvre appartient à SV DATCORE. Ce dépôt est public pour être consulté.
+Ce n'est pas un logiciel libre ni « open source ».
+
+
+2. AUTORISATION OBLIGATOIRE
+
+Toute utilisation de l'Œuvre demande, AVANT de commencer :
+
+  a) une autorisation écrite de SV DATCORE, ou
+  b) une licence payante conclue par écrit avec SV DATCORE et réglée.
+
+Sans l'une ou l'autre, il est interdit, en tout ou en partie, à titre gratuit
+ou commercial :
+
+  - d'installer, d'exécuter, d'héberger ou de mettre en ligne l'Œuvre ;
+  - de la copier, de la télécharger pour s'en servir ou de la redistribuer ;
+  - de la modifier, de la traduire, de l'adapter ou d'en tirer une autre œuvre ;
+  - de l'intégrer à un autre projet, produit, site ou service ;
+  - de la vendre, de la louer, de la prêter ou de la sous-licencier ;
+  - d'en extraire les modèles 3D, vêtements, animations, textures ou sons ;
+  - de s'en servir pour entraîner, évaluer ou alimenter un modèle
+    d'intelligence artificielle ou un jeu de données ;
+  - d'en retirer ou d'en modifier les mentions de SV DATCORE.
+
+
+3. CE QUI RESTE PERMIS SANS DEMANDER
+
+  - Lire le code sur GitHub.
+  - Utiliser les fonctions que les conditions d'utilisation de GitHub accordent
+    à ses membres sur un dépôt public, dont la copie (« fork ») à l'intérieur
+    de GitHub. Cette copie reste soumise à la présente licence et ne donne
+    aucun autre droit.
+  - Ce que la loi permet sans l'accord de l'auteur.
+
+La présente licence porte sur le dépôt. Elle ne restreint pas l'usage normal du
+site Prêt-à-Vivre publié par SV DATCORE.
+
+
+4. DEMANDER UNE AUTORISATION OU UNE LICENCE PAYANTE
+
+  Courriel : contact@svdatcore.com
+  Page     : https://svdatcore.com/fr/contact
+
+Indiquez qui vous êtes, ce que vous voulez utiliser, pour quel projet et
+pendant combien de temps. SV DATCORE est libre d'accepter, de refuser et de
+fixer son prix et ses conditions.
+
+Une absence de réponse n'est pas un accord. Un paiement sans accord écrit ne
+donne aucun droit. Une autorisation ne vaut que pour la personne, l'usage et la
+durée qu'elle nomme, et ne se transmet pas.
+
+
+5. ÉLÉMENTS DE TIERS
+
+Certains éléments n'appartiennent pas à SV DATCORE : bibliothèques, polices,
+suivi du visage, corps de base MakeHuman, capture de mouvement, entre autres.
+Ils sont énumérés dans CREDITS.md. Chacun reste sous sa propre licence, que la
+présente licence ne remplace pas, ne restreint pas et n'étend pas. Une licence
+accordée par SV DATCORE ne porte que sur l'Œuvre, jamais sur ces éléments.
+
+
+6. CONTRIBUTIONS
+
+Aucune contribution n'est acceptée sans accord écrit préalable sur les droits.
+
+
+7. NON-RESPECT
+
+Toute utilisation contraire à la présente licence met fin, de plein droit, à
+toute autorisation accordée. Son auteur doit cesser immédiatement et détruire
+ses copies. SV DATCORE se réserve tous les recours, y compris le retrait des
+contenus et la réparation de son préjudice.
+
+
+8. ABSENCE DE GARANTIE
+
+L'Œuvre est fournie en l'état, sans garantie d'aucune sorte. Dans les limites
+permises par la loi, SV DATCORE n'est responsable d'aucun dommage lié à son
+utilisation.
+
+
+9. DROIT APPLICABLE
+
+La présente licence est régie par le droit haïtien. Tout litige relève des
+tribunaux du ressort de Port-au-Prince, Haïti, sauf règle impérative contraire.
+
+
+===============================================================================
+
+SV DATCORE PROPRIETARY LICENSE
+Prêt-à-Vivre
+
+Copyright © 2026 SV DATCORE. All rights reserved.
+
+This translation is provided for convenience. The French text above prevails.
+
+1. WHAT IS PROTECTED. "The Work" means all content in this repository created by
+or for SV DATCORE, in every past and future version: source and built code, 3D
+models, garments, patterns, body shapes, animations, textures, sounds, images,
+texts, reports, interface and the name "Prêt-à-Vivre". The Work belongs to
+SV DATCORE. This repository is public so that it can be viewed. It is not free
+or open-source software.
+
+2. PERMISSION REQUIRED. Any use of the Work requires, BEFORE it begins, either
+(a) written permission from SV DATCORE, or (b) a paid license agreed in writing
+with SV DATCORE and paid for. Without one of these you may not, in whole or in
+part, for free or commercially: install, run, host or deploy the Work; copy it,
+download it for use, or redistribute it; modify, translate or adapt it, or make
+derivative works; include it in another project, product, site or service; sell,
+rent, lend or sublicense it; extract its 3D models, garments, animations,
+textures or sounds; use it to train, evaluate or feed an artificial intelligence
+model or a dataset; remove or alter SV DATCORE notices.
+
+3. WHAT REMAINS ALLOWED WITHOUT ASKING. Reading the code on GitHub. Using the
+functions that GitHub's Terms of Service grant to its users on a public
+repository, including forking within GitHub; a fork remains subject to this
+license and grants no other right. Anything the law allows without the author's
+consent. This license covers the repository. It does not restrict normal use of
+the Prêt-à-Vivre website published by SV DATCORE.
+
+4. HOW TO ASK FOR PERMISSION OR A PAID LICENSE. Write to contact@svdatcore.com
+or see https://svdatcore.com/fr/contact. Say who you are, what you want to use,
+for which project and for how long. SV DATCORE is free to accept, refuse, and
+set its price and terms. No answer does not mean yes. Payment without a written
+agreement grants no right. Permission covers only the person, use and period it
+names, and is not transferable.
+
+5. THIRD-PARTY MATERIAL. Some material does not belong to SV DATCORE: libraries,
+fonts, face tracking, the MakeHuman base body and motion capture, among others.
+It is listed in CREDITS.md. Each item stays under its own license, which this
+license does not replace, restrict or extend. A license granted by SV DATCORE
+covers the Work only, never that material.
+
+6. CONTRIBUTIONS. No contribution is accepted without prior written agreement on
+rights.
+
+7. BREACH. Any use contrary to this license automatically ends any permission
+granted. The user must stop immediately and destroy all copies. SV DATCORE
+reserves all remedies, including takedown and damages.
+
+8. NO WARRANTY. The Work is provided as is, without warranty of any kind. To the
+extent permitted by law, SV DATCORE is not liable for any damage arising from
+its use.
+
+9. GOVERNING LAW. This license is governed by the laws of Haiti. Disputes fall
+under the courts of Port-au-Prince, Haiti, unless mandatory law provides
+otherwise.

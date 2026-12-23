@@ -1,12 +1,16 @@
 # Crédits et licences
 
+Prêt-à-Vivre appartient à SV DATCORE, tous droits réservés : voir [LICENSE](LICENSE). Cette page énumère les éléments qui ne lui appartiennent pas. Chacun reste sous sa propre licence, et une licence accordée par SV DATCORE ne porte pas sur eux.
+
 ## Dans l'application
 
 | Élément | Licence |
 | --- | --- |
 | [three.js](https://threejs.org) | MIT |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), arbre des triangles du rendu réaliste | MIT |
-| [Mediabunny](https://mediabunny.dev), encodage vidéo | MPL-2.0 |
+| [fflate](https://github.com/101arrowz/fflate) et [meshoptimizer](https://github.com/zeux/meshoptimizer), livrés avec three.js | MIT |
+| [OpenEXR](https://openexr.com) et [TinyEXR](https://github.com/syoyo/tinyexr), repris par le lecteur EXR de three.js | BSD-3-Clause |
+| [Mediabunny](https://mediabunny.dev), encodage vidéo, non modifié | MPL-2.0 |
 | [MediaPipe Face Detection](https://www.npmjs.com/package/@mediapipe/face_detection), copié dans `public/visage/` | Apache-2.0 |
 | Polices Bagel Fat One, Graduate et Archivo, via [Fontsource](https://fontsource.org) | OFL-1.1 |
 | Police Yellowtail, via Fontsource | Apache-2.0 |
@@ -18,7 +22,7 @@ La marche vient d'une capture réelle (`tools/mocap/82_09.bvh`), recalée dans B
 
 > The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
-Le fichier BVH provient de [una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap).
+Le fichier BVH provient de [una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap). Ces données peuvent entrer dans un produit vendu, mais ne se revendent pas telles quelles, même converties : elles sont exclues de toute licence payante de SV DATCORE.
 
 ## Outil de fabrication
 

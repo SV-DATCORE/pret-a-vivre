@@ -1,6 +1,8 @@
 {
   "name": "pret-a-vivre",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "SV DATCORE (https://svdatcore.com)",
   "version": "0.1.0",
   "type": "module",
   "scripts": {

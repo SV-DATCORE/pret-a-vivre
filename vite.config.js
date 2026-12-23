@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { notices } from './scripts/licences.mjs';
 import { NAME } from './src/config.js';
 
 // Le nom de l'application vient de src/config.js, jusque dans la page.
@@ -14,7 +15,7 @@ const COVERED = [
 
 export default defineConfig({
   base: './',
-  plugins: [nameInPage],
+  plugins: [nameInPage, notices()],
   assetsInclude: ['**/*.bin'],
   // Son ouvrier se charge par une adresse relative : il doit rester à sa place pendant le développement.
   optimizeDeps: { exclude: ['three-mesh-bvh'] },
