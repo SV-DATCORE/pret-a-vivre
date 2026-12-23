@@ -8,6 +8,18 @@
   <link rel="license" href="./licences.txt">
   <meta name="theme-color" content="#8f0a1a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23a50a1b'/%3E%3Cpath d='M3 25C9 25 9 12 16 9' fill='none' stroke='%23ffe5df' stroke-width='1.6'/%3E%3Cpath d='M22 3 10 29' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='19.4' cy='8.7' rx='1' ry='2.9' transform='rotate(24.8 19.4 8.7)' fill='%23a50a1b'/%3E%3C/svg%3E">
+  <script>
+    // Le code ou la mise en page perdus en route : la page le dit, au lieu d'attendre sans fin.
+    addEventListener('error', ({ target }) => {
+      if (!target.matches?.('script, link[rel="stylesheet"]') || document.body?.dataset.ready) return;
+      const tell = () => {
+        const curtain = document.getElementById('rideau');
+        document.getElementById('couture-texte').textContent = 'La maison n’est pas arrivée entière. Vérifiez votre connexion, puis rechargez la page.';
+        curtain.classList.add('panne'); document.body.replaceChildren(curtain);
+      };
+      if (document.readyState === 'loading') document.addEventListener('readystatechange', tell, { once: true }); else tell();
+    }, true);
+  </script>
 </head>
 <body data-step="accueil" data-ton="garance" data-halte="seuil">
   <canvas id="scene" tabindex="0" aria-label="Visite de la maison en 3D. Flèches haut et bas pour suivre le fil."></canvas>
@@ -72,6 +84,7 @@
   <div class="rideau" id="rideau" role="status">
     <p class="voix" id="couture-texte">On enfile l’aiguille…</p>
     <div class="couture" id="couture"><i></i></div>
+    <button type="button" class="bouton clair" onclick="location.reload()">Recharger la page</button>
   </div>
   <div class="avis" id="avis" role="alert" hidden></div>
   <dialog class="tournage" id="tournage" aria-labelledby="tournage-titre"></dialog>

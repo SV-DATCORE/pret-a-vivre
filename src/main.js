@@ -55,7 +55,9 @@ const programme = createProgramme({
   root: document.getElementById('atelier'), onJump: (index) => house.studio?.goToPassage(index), onQuit: () => go(foyer),
   onTry: (id) => { store.dispatch('applyExample', id); go('tenue'); },
 });
-const atHome = () => store.get().step === HOME, loadFaces = (faces) => Promise.all(faces.map((f) => document.fonts.load(f, 'Prêt à vivre 0123')));
+const atHome = () => store.get().step === HOME;
+// Une police perdue en route se remplace : elle ne ferme pas la maison.
+const loadFaces = (faces) => Promise.all(faces.map((f) => document.fonts.load(f, 'Prêt à vivre 0123').catch((e) => console.error(e))));
 // Pendant la fabrication d'un fichier, la scène est prêtée : rien ne doit changer l'état.
 const filming = () => shell.dialog.open;
 // Pendant qu'on taille un dessin, la scène attend derrière la table.

@@ -52,6 +52,21 @@ const cases = {
     check('le message de panne est retiré', await page.evaluate(() => !document.querySelector('.panne')));
     await page.close();
   },
+  async 'polices en panne'() {
+    const page = await open('#tenue', { before: (p) => p.route((u) => /\.woff2$/.test(u.pathname), (r) => r.abort()) });
+    check('sans ses polices, l’atelier ouvre quand même', (await step(page)) === 'tenue' && !await page.locator('.panne').count(), await step(page));
+    await page.close();
+  },
+  async 'code coupé en route'() {
+    let broken = true;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); await page.route((u) => /\/(main|index)[^/]*\.js$/.test(u.pathname), (r) => (broken ? r.abort('connectionreset') : r.continue()));
+    await page.goto(base); await page.waitForTimeout(1500);
+    const again = page.getByRole('button', { name: 'Recharger la page' });
+    check('le visiteur sait que la page n’est pas arrivée', /connexion/.test(await page.locator('#rideau').innerText()) && await again.isVisible(), await page.locator('#rideau').innerText());
+    await page.screenshot({ path: process.env.CAPTURE ?? undefined });
+    broken = false; await again.click(); await ready(page); check('recharger ouvre la maison', (await step(page)) === 'accueil');
+    await page.close();
+  },
 };
 await Promise.all(Object.entries(cases).map(([name, run]) => run().catch((e) => check(name, false, e.message.split('\n')[0]))));
 await browser.close();
