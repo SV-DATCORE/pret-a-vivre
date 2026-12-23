@@ -1,10 +1,12 @@
 // Les finitions : ce que chaque pièce accepte, comment elles se choisissent, se gardent et se disent.
 import { describe, expect, it } from 'vitest';
+import { CUT } from '../src/coupon/raccord.js';
 import { resolveDesign } from '../src/garment/design.js';
 import { FIELDS, finishesOf, named, sculpted, tints, trimmed } from '../src/garment/garnitures.js';
 import { MODELS, trimmable, trimsOf } from '../src/garment/models.js';
-import { BUTTONS, buttonOf, plainOf, tintedBy } from '../src/garment/parure.js';
+import { BUTTONS, buttonOf, clothTile, plainOf, tintedBy } from '../src/garment/parure.js';
 import { enrollTrims } from '../src/garment/passementerie.js';
+import { unroll } from '../src/garment/coupon.js';
 import { threadOf } from '../src/garment/surpiqures.js';
 import { ORDER } from '../scripts/passementerie.mjs';
 import { actions, INITIAL } from '../src/state.js';
@@ -96,6 +98,12 @@ describe('matières et couleurs', () => {
   it('le ruban d’une fermeture est plus sombre que le tissu ; une perle ne prend pas sa couleur', () => {
     const d = design({}), light = (hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5), 16);
     expect(light(plainOf('ruban', { ...d, corps: '#c0c0c0' }).color)).toBeLessThan(3 * 0xc0); expect(plainOf('nacre', d).color).not.toBe(d.corps); expect(plainOf('bouton', d).vertexColors).toBe(true); expect(plainOf('or', d).metalness).toBe(1);
+  });
+  it('dans un fichier 3D, un volant garde le tissu photographié de sa pièce, ou au moins sa teinte', () => {
+    const coupon = { id: 'volant123', teinte: '#8896ab', large: 0.25, sur: ['haut'] }, d = { ...design({}), coupon }, accent = { ...d, garniture: { ton: 'accent' } };
+    expect(plainOf('tissu', d).color).toBe(coupon.teinte); expect(clothTile(d)).toBeNull(); expect(plainOf('tissu', accent).color).toBe(d.second);
+    const tile = { width: 256, height: 512 }; unroll(coupon.id, tile);
+    expect(clothTile(d)).toEqual({ tile, repeat: [CUT / 256 / 0.25, CUT / 512 / 0.25] }); expect(clothTile(accent)).toBeNull(); expect(clothTile(design({}))).toBeNull();
   });
   it('un fil de surpiqûre, seulement s’il est demandé', () => { const d = design({}); expect(threadOf(d)).toBeNull(); expect(threadOf({ ...d, garniture: { piqures: 'accent' } })).toBe(d.second); expect(threadOf({ ...d, garniture: { piqures: 'or' } })).toMatch(/^#/); });
 });

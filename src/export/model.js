@@ -1,5 +1,5 @@
 // Modèle 3D (GLB) : mannequin habillé, squelette, marche et poses de vitrine. La marche est « sur place » (aucun déplacement de la racine).
-import { AnimationClip, BufferAttribute, CanvasTexture, DoubleSide, Scene, NoColorSpace, QuaternionKeyframeTrack, SkinnedMesh, SRGBColorSpace, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationClip, BufferAttribute, CanvasTexture, DoubleSide, Scene, NoColorSpace, QuaternionKeyframeTrack, RepeatWrapping, SkinnedMesh, SRGBColorSpace, Vector3, VectorKeyframeTrack } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { createMannequin, toGeometry } from '../body/mannequin.js';
 import { cycles } from '../body/motion.js';
@@ -10,7 +10,7 @@ import { REGION } from '../garment/atlas.js';
 import { regionAt, resolveDesign, resolvePlacements } from '../garment/design.js';
 import { wornCollar } from '../garment/garment.js';
 import { bottomsOf, modelOf, ownTrims } from '../garment/models.js';
-import { buttonOf, plainOf } from '../garment/parure.js';
+import { buttonOf, clothTile, plainOf } from '../garment/parure.js';
 import { shownIn, tuckedUnder, wornPieces } from '../garment/portees.js';
 import { lifted } from '../garment/col-veste.js';
 import { coverOf } from '../garment/cover.js';
@@ -50,12 +50,19 @@ function dressPiece({ label, garment, design, role }, above, { geo, look, silhou
   if (part.collar) add(`Col${named}`, lapel ? carried(raised(cut), sewn) : cut, plain(`Col${named}`, own ? '#ffffff' : collarTone(design), rough, { side: DoubleSide, ...(own && { map: picture(own, SRGBColorSpace) }) }));
   const buttons = part.buttons && openButtons(part.buttons, under.hidden);
   if (buttons?.length && ownTrims(design).fermeture !== 'devant') { const { role: matter, color, geometry } = buttonOf(design, Boolean(modelOf(design.type).lapel)); add(`Boutons${named}`, buttonRow({ ...sewn, buttons }, geometry()), trimTone(`Boutons${named}`, matter, design, color)); }
-  for (const trim of garment.finery.atRest(sewn, under.hidden, (moved) => mapFalls(sewn, moved))) add(`${trim.name}${named}`, trim.part, trimTone(`${trim.name}${named}`, trim.role, design));
+  for (const trim of garment.finery.atRest(sewn, under.hidden, (moved) => mapFalls(sewn, moved))) add(`${trim.name}${named}`, ...cutTrim(`${trim.name}${named}`, trim, design));
   if (main) placeLogos({ part, worn, surface, layout, design, look, garment, add });
   return worn;
 }
 
 const trimTone = (name, role, design, own = null) => { const { color, roughness, ...more } = plainOf(role, design); return plain(name, own ?? color, roughness, { ...more, side: DoubleSide }); };
+
+/** Une garniture et sa matière. Coupée dans le tissu photographié, elle en porte le motif à sa vraie taille : la répétition passe dans ses coordonnées, que tous les logiciels savent lire. */
+function cutTrim(name, { role, part }, design) {
+  const cloth = role === 'tissu' && part.uv ? clothTile(design) : null, tone = trimTone(name, role, design, cloth && '#ffffff');
+  if (!cloth) return [part, tone];
+  return [{ ...part, uv: part.uv.map((v, i) => v * cloth.repeat[i % 2]) }, Object.assign(tone, { map: Object.assign(picture(cloth.tile, SRGBColorSpace), { wrapS: RepeatWrapping, wrapT: RepeatWrapping }) })];
+}
 
 function placeLogos({ part, worn, surface, layout, design, look: { studio, placements }, garment, add }) {
   const logo = plain('Logo', '#ffffff', design.finition === 'broderie' ? 0.45 : 0.55, { transparent: true, map: picture(studio.baker.toCanvas('color'), SRGBColorSpace), normalMap: picture(studio.baker.toCanvas('normal'), NoColorSpace) });

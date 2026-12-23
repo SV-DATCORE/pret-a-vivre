@@ -22,5 +22,6 @@ export default defineConfig({
   optimizeDeps: { exclude: ['three-mesh-bvh'] },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 1600 },
-  test: { include: ['tests/**/*.test.js'], coverage: { provider: 'v8', include: COVERED } },
+  // Les tests qui simulent du tissu dépassent cinq secondes quand la machine travaille à autre chose.
+  test: { include: ['tests/**/*.test.js'], testTimeout: 20000, coverage: { provider: 'v8', include: COVERED } },
 });

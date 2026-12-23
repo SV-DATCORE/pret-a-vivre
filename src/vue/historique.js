@@ -1,8 +1,11 @@
 // Annuler et rétablir : on garde les états passés de la création. L'état est immuable, chaque pas ne coûte qu'une référence.
 import { partsOf } from '../garment/models.js';
+import { regained } from '../state.js';
 
 export const KEPT = ['design', 'placements', 'logo', 'mannequin', 'silhouette', 'set'];
 const GAP = 450, LIMIT = 80, PIECES = ['type', 'bottom', 'veste', 'tissu', 'toile', 'drap']; // pièces et étoffes chargées à la demande, qui peuvent manquer
+/** Les mêmes réglages posés dans un autre ordre restent les mêmes. */
+const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value);
 
 /** @param {{ store: object, now?: () => number }} options Des changements rapprochés (un curseur qu'on glisse) ne font qu'un seul pas. */
 export function createHistory({ store, now = () => performance.now() }) {
@@ -11,15 +14,15 @@ export function createHistory({ store, now = () => performance.now() }) {
   const keep = (state) => Object.fromEntries(KEPT.map((k) => [k, state[k]]));
   const alike = (a, b) => KEPT.every((k) => a[k] === b[k]);
   // Un refus rend la tenue d'avant dans un nouvel objet : là, c'est le contenu qui compte.
-  const equal = (a, b) => KEPT.every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  const equal = (a, b) => KEPT.every((k) => a[k] === b[k] || JSON.stringify(a[k], sorted) === JSON.stringify(b[k], sorted));
   // Un corps qui n'a pas pu être chargé disparaît de tous les pas, et avec lui ceux qui ne changeaient rien d'autre.
-  // Une pièce absente, de même : chaque pas qui la portait garde celle de l'écran.
+  // Une pièce absente, de même : chaque pas qui la portait garde celle de l'écran, avec ses retouches et ses finitions.
   const forget = (state, before) => {
     const body = state.silhouette !== before.silhouette, gone = PIECES.filter((key) => state.design[key] !== before.design[key]);
     const mended = (design) => {
       if (design === before.design) return state.design;
       const lost = gone.filter((key) => design[key] === before.design[key]);
-      return lost.length ? { ...design, ...Object.fromEntries(lost.map((key) => [key, state.design[key]])) } : design;
+      return lost.length ? regained({ ...design, ...Object.fromEntries(lost.map((key) => [key, state.design[key]])) }, design, () => state.design) : design;
     };
     const kept = (s) => ({ ...s, ...(body && s.silhouette === before.silhouette && { silhouette: state.silhouette }), design: gone.length ? mended(s.design) : s.design });
     const clean = (list) => list.map(kept).filter((s, i, all) => !equal(s, all[i + 1] ?? state));

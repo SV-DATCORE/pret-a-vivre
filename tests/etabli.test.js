@@ -81,6 +81,12 @@ describe('les mesures au curseur', () => {
     slide(input, -2, -4, -6, -8, -10); input.fire('change'); expect(value('haut', 'long')).toBeCloseTo(-0.05, 6);
     slide(input, -12); input.fire('change'); history.undo(); expect(value('haut', 'long')).toBeCloseTo(-0.05, 6); history.undo(); expect(value('haut', 'long')).toBe(0); expect(history.canUndo).toBe(false);
   });
+  it('au clavier, des flèches rapprochées ne font qu’un pas à annuler', () => {
+    const { history, slider, slide, value } = setup(), input = slider('retouche-haut-long');
+    for (const v of [-1, -2, -3, -4]) { input.fire('keydown', { key: 'ArrowLeft' }); slide(input, v); input.fire('change'); }
+    expect(value('haut', 'long')).toBeCloseTo(-0.02, 6); history.undo(); expect(value('haut', 'long')).toBe(0); expect(history.canUndo).toBe(false); history.redo();
+    input.fire('pointerdown'); slide(input, -10); input.fire('change'); history.undo(); expect(value('haut', 'long')).toBeCloseTo(-0.02, 6);
+  });
   it('revenu à son départ, le curseur ne dit pas qu’il a changé : la main levée termine le geste', () => {
     const { store, history, tailor, slider, slide, value } = setup(), input = slider('retouche-haut-long');
     slide(input, -6, 0); input.fire('pointerup'); expect(tailor.drop).toHaveBeenCalledTimes(1); input.fire('change'); expect(tailor.drop).toHaveBeenCalledTimes(1);

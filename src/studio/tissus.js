@@ -8,7 +8,7 @@ import { sculpted } from '../garment/garnitures.js';
 import { enrollTrims, hasTrims } from '../garment/passementerie.js';
 import { dropName, enrollDrops, handOf } from '../garment/tombes.js';
 
-const NO_TRIMS = 'Les garnitures n’ont pas pu être chargées. Vérifiez la connexion, puis choisissez-les de nouveau.', MISSING = 'Cette étoffe n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
+const NO_TRIMS = 'Les garnitures n’ont pas pu être chargées. Vérifiez la connexion, puis changez une finition pour réessayer.', MISSING = 'Cette étoffe n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
 const plains = new WeakMap();
 /** Le revers d'un tissu photographié est uni : la seconde version d'une création le quitte. @param {{ design: object }} look @returns {{ design: object }} la même tenue au fil */
 export function lined(look) {

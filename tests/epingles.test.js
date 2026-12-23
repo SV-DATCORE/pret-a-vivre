@@ -66,6 +66,15 @@ describe('tirer une épingle', () => {
     const { tailor, head } = bench(), [x, y] = head('haut', 'long').at;
     expect(tailor.under(x, y + 26, 'mouse')).toBeNull(); expect(tailor.under(x, y + 26, 'touch')?.field).toBe('long'); expect(tailor.take(20, 20, 'touch')).toBeNull(); expect(tailor.drop()).toBe(false);
   });
+  it('cachées par le rendu réaliste, elles laissent le curseur du panneau finir son geste au brouillon', () => {
+    const { store, tailor, top, head } = bench(), [x, y] = head('haut', 'long').at; tailor.slide('haut', 'long', -0.1); tailor.update(true, true);
+    expect(tailor.pulling).toBe(true); expect(top.drafting).toBe(true); expect(tailor.root.visible).toBe(false); expect(store.get().design.retouches.haut.long).toBeCloseTo(-0.1, 6);
+    tailor.drop(); expect(tailor.take(x, y, 'mouse')).toBeNull(); tailor.update(true); expect(tailor.root.visible).toBe(true);
+  });
+  it('cachées (rendu réaliste, tenue en vol), les épingles ne s’attrapent plus : on tourne la scène', () => {
+    const { tailor, head } = bench(), [x, y] = head('haut', 'long').at; tailor.update(false);
+    expect(tailor.take(x, y, 'touch')).toBeNull(); expect(tailor.hover(x, y, 'mouse')).toBeNull(); tailor.update(true); expect(tailor.under(x, y, 'mouse')?.field).toBe('long');
+  });
   it('le curseur du panneau fait la même chose, et reposer sans changer ne recoupe pas deux fois', () => {
     const { store, tailor, refresh } = bench(); tailor.slide('haut', 'long', -0.1); tailor.update(true); expect(store.get().design.retouches.haut.long).toBeCloseTo(-0.1, 6);
     tailor.drop(); expect(refresh).toHaveBeenCalledTimes(1); expect(store.get().design.retouches.haut.long).toBeCloseTo(-0.1, 6);

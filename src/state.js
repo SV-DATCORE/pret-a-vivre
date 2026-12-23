@@ -3,7 +3,7 @@ import { PASSAGES } from './collection.js';
 import { THREADS } from './config.js';
 import { clamp } from './core/sdf.js';
 import { fitWidth, isFull, placed, resolvePlacements, wrapAngle, ZONES } from './garment/design.js';
-import { bottomsOf, layoutOf, partsOf, retouchable, trimmable, tucks, vesteOf } from './garment/models.js';
+import { bottomsOf, drapedType, layoutOf, partsOf, retouchable, trimmable, tucks, vesteOf } from './garment/models.js';
 import { trimmed } from './garment/garnitures.js';
 import { WIDTH } from './garment/coupon.js';
 import { PIECES, within } from './garment/retouches.js';
@@ -18,11 +18,13 @@ const known = (id) => THREADS.some((t) => t.id === id);
 const altered = ({ retouches: _, ...design }, retouches) => { const kept = Object.entries(retouches).filter(([, own]) => own && Object.keys(own).length); return kept.length ? { ...design, retouches: Object.fromEntries(kept) } : design; };
 /** Range les finitions de la même façon. */
 const finished = ({ garnitures: _, ...design }, garnitures) => { const kept = Object.entries(garnitures).filter(([, own]) => own && Object.keys(own).length); return kept.length ? { ...design, garnitures: Object.fromEntries(kept) } : design; };
+/** Le même bas ? Une combinaison sortie se montre en pantalon large : ce sont les mêmes jambes. */
+const sameBottom = (a, b) => { const [one, two] = [bottomsOf(a), bottomsOf(b)]; return Boolean(one) && (one === two || (Boolean(two) && a.bottom === b.bottom && drapedType(one) === drapedType(two))); };
 /** Une autre pièce arrive sans les finitions de la précédente. */
 const undressed = (design, before) => {
   if (!design.garnitures) return design;
   const { haut, bas, veste } = design.garnitures;
-  return finished(design, { haut: design.type === before.type ? haut : null, bas: bottomsOf(design) && bottomsOf(design) === bottomsOf(before) ? bas : null, veste: design.veste === before.veste ? veste : null });
+  return finished(design, { haut: design.type === before.type ? haut : null, bas: sameBottom(design, before) ? bas : null, veste: design.veste === before.veste ? veste : null });
 };
 /** Une autre pièce arrive sans les retouches de la précédente ; une autre coupe reprend sa propre taille. */
 const refit = (design, before) => {
@@ -30,9 +32,22 @@ const refit = (design, before) => {
   const { haut, bas, veste } = design.retouches, { taille, ...lengths } = haut ?? {};
   return altered(design, {
     haut: design.type !== before.type ? null : design.coupe !== before.coupe ? lengths : haut,
-    bas: design.type !== before.type && !bottomsOf(design) ? null : bottomsOf(design) === bottomsOf(before) ? bas : null,
+    bas: sameBottom(design, before) ? bas : null,
     veste: design.veste === before.veste ? veste : null,
   });
+};
+/** Nom de la pièce portée à cette place, vide s'il n'y en a pas. @param {object} design @param {string} piece haut, bas ou veste */
+export const nameOfPiece = (design, piece) => ({ haut: design.type, bas: bottomsOf(design), veste: design.veste }[piece] ?? '');
+const SAME = { haut: (a, b) => a.type === b.type, bas: sameBottom, veste: (a, b) => a.veste === b.veste };
+/**
+ * Une pièce de retour reprend les retouches et les finitions que son départ avait emportées.
+ * @param {object} design tenue où elle revient @param {object} before la même, juste avant @param {(piece: string) => object|undefined} from tenue où la pièce portait son travail
+ */
+export const regained = (design, before, from) => {
+  const back = PIECES.filter((piece) => !SAME[piece](design, before) && from(piece));
+  if (!back.length) return design;
+  const work = (field, fit) => ({ ...design[field], ...Object.fromEntries(back.map((piece) => [piece, fit({ ...design, [field]: from(piece)[field] }, from(piece))[field]?.[piece]])) });
+  return finished(altered(design, work('retouches', refit)), work('garnitures', undressed));
 };
 
 // Choisir un fil pour une pièce la remet au fil : elle quitte le tissu du visiteur.
@@ -122,10 +137,12 @@ export const actions = {
   },
   // Une pièce choisie n'a pas pu être chargée : on garde celle qui est portée. `key` : type, bottom ou veste.
   // Une combinaison ou un haut qui ne se rentre pas avaient décidé du porté : absents, ils rendent celui d'avant (`port`). Le short, lui, ne se porte que sous un haut sorti.
-  refuse: (s, key, asked, worn, port) => {
+  // `left` : la dernière tenue où l'on a vu chaque pièce quittée (studio/rayons.js).
+  refuse: (s, key, asked, worn, port, left) => {
     if (s.design[key] !== asked) return s;
     const forced = key === 'bottom' ? asked === 'combinaison' : key === 'type' && !tucks(asked), back = key === 'bottom' && worn === 'shorts' ? 'libre' : forced ? port : null;
-    return { ...s, design: { ...s.design, [key]: worn ?? undefined, ...(back && { port: back }) } };
+    const design = { ...s.design, [key]: worn ?? undefined, ...(back && { port: back }) };
+    return { ...s, design: regained(design, s.design, (piece) => left?.[piece][nameOfPiece(design, piece)]) };
   },
   set: (s, patch) => ({ ...s, ...patch }),
   // La silhouette choisie n'a pas pu être chargée : on garde celle qui est portée. L'historique l'oublie.

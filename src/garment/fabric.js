@@ -1,5 +1,5 @@
 // Peint le patron du vêtement : couleurs, motifs, flocage, coutures, plis de confection et armures textiles.
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, Source } from 'three';
+import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureSource } from 'three';
 import { ATLAS, REGION, SIZE, sleeveUV, TORSO_LOW, torsoUV } from './atlas.js';
 import { couponFill, turnOver } from './coupon.js';
 import { sheetFor } from './feuille.js';
@@ -491,7 +491,7 @@ export function weaveNormals(name) {
     flat[i + 2] = Math.round((Math.sqrt(Math.max(0, 1 - x * x - y * y)) * 0.5 + 0.5) * 255); flat[i + 3] = 255;
   }
   // Un clone partage l'image de l'original : sans source à lui, il l'écraserait pour toutes les matières.
-  return Object.assign(weaveTexture(name).clone(), { source: new Source({ data: flat, width: WEAVE_SIDE, height: WEAVE_SIDE }), needsUpdate: true });
+  return Object.assign(weaveTexture(name).clone(), { source: new TextureSource({ data: flat, width: WEAVE_SIDE, height: WEAVE_SIDE }), needsUpdate: true });
 }
 
 // Compatibilité : retourne la texture de trame par défaut du modèle.

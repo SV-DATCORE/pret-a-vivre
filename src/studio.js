@@ -24,7 +24,7 @@ import { createStage } from './scene/stage.js';
 import { createWeaver } from './scene/weaver.js';
 import { createImported } from './studio/importees.js';
 import { createTailor } from './studio/epingles.js';
-import { createDressing, createPatience, isFetching } from './studio/rayons.js';
+import { createDressing, createLeft, createPatience, isFetching } from './studio/rayons.js';
 import { createParade } from './studio/parade.js';
 import { createRevers } from './studio/revers.js';
 import { createPicker } from './studio/pick.js';
@@ -91,10 +91,10 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   // `wings` : étape encore à l'écran quand la salle s'éteint pour le grand défilé.
   let override = null, wings = null, boost = false, size = { w: 1, h: 1 }, focus = null;
   let parade = null;
-  const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
+  const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), left = createLeft(store), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
   const wardrobe = createWardrobe({
     ...parts, emit, calm, look,
-    onMissing(e, part, kind) { emit('error', e); store.dispatch('refuse', part, kind, part === 'bottom' ? wardrobe.bottom : wardrobe.over, wardrobe.port); },
+    onMissing(e, part, kind) { emit('error', e); store.dispatch('refuse', part, kind, part === 'bottom' ? wardrobe.bottom : wardrobe.over, wardrobe.port, left.all); },
   }), show = createShow({ ...parts, emit, calm, revers });
   const tailor = createTailor({ scene, rig, mannequin, store, size: () => size, pieces: wardrobe.pieces, refresh: wardrobe.refreshDesign }), atBench = () => { const { step, tab, outil } = look(); return step === 'tenue' && tab === 'etabli' && outil === 'mesures' && wardrobe.dressed && !wardrobe.flying && !timeline.busy && !override; };
   const pins = createPins(scene), dark = createDark(calm ? { iris: 0 } : {}), petals = createPetals();
@@ -140,7 +140,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   }
   // Un haut du vestiaire se charge à son premier choix ; en attendant, la tenue portée reste sur le mannequin.
   function fetchTop(type) {
-    tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type, wardrobe.port); });
+    tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type, wardrobe.port, left.all); });
   }
   function redesign(state, before) {
     if (tops.has(state.design.type) && !tops.get(state.design.type)) { fetchTop(state.design.type); return; }
@@ -191,7 +191,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     const chosen = wardrobe.picked();
     if ((chosen?.id ?? null) !== framed) { framed = chosen?.id ?? null; wardrobe.refreshPlacements(); }
     pins.update(wardrobe.garment, chosen && wardrobe.garment.stretched(chosen));
-    tailor.update(atBench());
+    tailor.update(atBench(), document.body.dataset.vue === 'rendu'); // le rendu réaliste photographie la tenue, pas ses épingles
     if (step === 'exemples') rack.update(dt);
     light.set(...subject(step).map((v, i) => damp(light.getComponent(i), v, 3.4, dt)));
     stage.light(light.x, light.y, light.z);

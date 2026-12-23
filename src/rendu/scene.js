@@ -27,10 +27,10 @@ function layer(outfit, sheet) {
  * @returns {{ mesh: object, ledger: object }}
  */
 export function freeze({ studio, outfit }) {
-  const { scene, mannequin, garments, drapes, vestes, pins, wardrobe } = studio, cloth = new Set(), pieces = [...Object.values(garments), ...drapes.all(), ...vestes.all()];
+  const { scene, mannequin, garments, drapes, vestes, pins, tailor, wardrobe } = studio, cloth = new Set(), pieces = [...Object.values(garments), ...drapes.all(), ...vestes.all()];
   [wardrobe.garment, wardrobe.lower, wardrobe.jacket].forEach((piece) => { if (piece) layer(outfit, piece.mesh.name); });
   outfit.updateMatrixWorld(true); scene.updateMatrixWorld(true);
   outfit.traverse((o) => { if (o.isMesh) for (const m of listOf(o.material)) for (const t of [m.map, m.normalMap]) if (t) cloth.add(t.source); });
-  const ledger = createLedger({ fine: (t) => cloth.has(t.source) }), skip = new Set([pins.root, mannequin.root, ...pieces.map((g) => g.group)]);
+  const ledger = createLedger({ fine: (t) => cloth.has(t.source) }), skip = new Set([pins.root, tailor.root, mannequin.root, ...pieces.map((g) => g.group)]);
   return { mesh: join([...pick(scene, skip, ledger), ...pick(outfit, new Set(), ledger)]), ledger };
 }

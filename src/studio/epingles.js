@@ -109,12 +109,13 @@ export function createTailor({ scene, rig, mannequin, store, size, pieces, refre
     heads: () => handles.map(({ piece, field, side, garment, at }) => ({ piece, field, side, at: onScreen(point(garment.cloth, at, spot)) })),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get pulling() { return Boolean(grab); },
-    /** @param {boolean} on l'établi est ouvert */
-    update(on) {
+    /** @param {boolean} on l'établi est ouvert @param {boolean} [hidden] les épingles ne se montrent pas ; le curseur du panneau, lui, travaille toujours */
+    update(on, hidden = false) {
       if (!on) { if (grab) this.drop(); if (root.visible) { root.visible = false; hovered = null; tell(null); } return; }
       if (grab) recut(performance.now());
       repin(pieces());
-      root.visible = handles.length > 0;
+      root.visible = !hidden && handles.length > 0;
+      if (hidden) { hovered = null; tell(null); return; }
       const chosen = grab ?? hovered;
       handles.forEach((handle, n) => {
         const pin = pinFor(n), { cloth } = handle.garment;
@@ -131,6 +132,7 @@ export function createTailor({ scene, rig, mannequin, store, size, pieces, refre
     /** L'épingle sous le doigt, `null` s'il n'y en a pas. */
     under(x, y, kind = 'mouse') {
       let found = null, near = REACH[kind] ?? REACH.mouse;
+      if (!root.visible) return null; // cachées, elles ne retiennent pas la main
       for (const handle of handles) {
         const { cloth } = handle.garment;
         point(cloth, handle.at, spot); facing(cloth, handle.at, normal);

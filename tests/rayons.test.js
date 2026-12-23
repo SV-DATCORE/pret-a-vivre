@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cleanCreation } from '../src/vestiaire/creation.js';
 import { isLate, isMoulded, jackets, MODELS, partsOf, recuts, tucks, vesteDesign, vesteOf, VESTES } from '../src/garment/models.js';
 import { actions, createStore, INITIAL } from '../src/state.js';
-import { createDressing, createPatience, isFetching, shownVeste } from '../src/studio/rayons.js';
+import { createDressing, createLeft, createPatience, isFetching, shownVeste } from '../src/studio/rayons.js';
 import { createHistory } from '../src/vue/historique.js';
 
 const files = { crayon: '/crayon', large: '/large', blouse: '/blouse', blazer: '/blazer' };
@@ -131,6 +131,40 @@ describe('état et mémoire', () => {
     expect(actions.refuse(actions.setDesign(loose, { bottom: 'combinaison' }), 'bottom', 'combinaison', 'crayon', 'libre').design).toMatchObject({ bottom: 'crayon', port: 'libre' });
     // Le porté choisi pendant qu'une autre pièce se chargeait reste au visiteur.
     expect(actions.refuse(actions.setDesign(actions.setDesign(loose, { bottom: 'godets' }), { port: 'rentre' }), 'bottom', 'godets', 'crayon', 'libre').design).toMatchObject({ bottom: 'crayon', port: 'rentre' });
+  });
+  describe('une pièce absente rend celle d’avant avec son travail d’établi', () => {
+    const own = { haut: { long: 0.05 }, bas: { long: -0.1 }, veste: { long: 0.02 } }, trims = { haut: { ourlet: 'volant' }, bas: { ourlet: 'perles' }, veste: { boutons: 'dore' } };
+    const sewn = { ...worn, design: { ...worn.design, port: 'libre', bottom: 'crayon', garnitures: trims, retouches: own } };
+    /** Un atelier où tout ce qu'on choisit manque : `fail` rend la pièce portée, comme le studio. */
+    const shop = (start = sewn) => { let clock = 0; const store = createStore(start), left = createLeft(store), history = createHistory({ store, now: () => (clock += 1000) }); return { store, history, design: () => store.get().design, pick: (patch) => store.dispatch('setDesign', patch), fail: (key, asked, was) => store.dispatch('refuse', key, asked, was, 'libre', left.all) }; };
+    it.each([['type', 'blouse', 'chemise'], ['bottom', 'godets', 'crayon'], ['veste', 'manteau', 'blazer']])('%s', (key, asked, was) => {
+      const { pick, fail, design, history } = shop(); pick({ [key]: asked }); expect(design().retouches).not.toEqual(own);
+      fail(key, asked, was); expect(design()).toMatchObject({ [key]: was, retouches: own, garnitures: trims }); expect(history.canUndo).toBe(false);
+    });
+    it('un haut absent qui avait emporté le bas le rend aussi, avec le sien', () => {
+      const { pick, fail, design } = shop(); pick({ type: 'robe' }); expect(design().retouches?.bas).toBeUndefined(); fail('type', 'robe', 'chemise'); expect(design()).toMatchObject({ retouches: own, garnitures: trims });
+    });
+    it('deux pièces absentes à la suite rendent le dernier travail, pas un plus ancien', () => {
+      const { store, pick, fail, design } = shop(); pick({ veste: 'manteau' }); store.dispatch('retouch', 'bas', { long: -0.2 }); pick({ bottom: 'godets' });
+      fail('veste', 'manteau', 'blazer'); fail('bottom', 'godets', 'crayon'); expect(design().retouches).toEqual({ ...own, bas: { long: -0.2 } });
+    });
+    it('sans toucher à ce que le visiteur a changé ailleurs pendant l’attente', () => {
+      const busy = shop(); busy.pick({ type: 'blouse' }); busy.store.dispatch('retouch', 'bas', { long: -0.2 }); busy.fail('type', 'blouse', 'chemise'); expect(busy.design().retouches).toEqual({ ...own, bas: { long: -0.2 } });
+      const bare = shop(); bare.pick({ type: 'blouse' }); bare.store.dispatch('retouch', 'bas', null); bare.fail('type', 'blouse', 'chemise'); expect(bare.design().retouches.bas).toBeUndefined();
+    });
+    it('« Annuler » retrouve la pièce d’avant avec son travail, même après un autre changement', () => {
+      const { pick, fail, design, history } = shop(); pick({ type: 'blouse' }); pick({ corps: 'garance' }); fail('type', 'blouse', 'chemise'); expect(design()).toMatchObject({ corps: 'garance', retouches: own });
+      history.undo(); expect(design()).toMatchObject({ type: 'chemise', corps: sewn.design.corps, retouches: own, garnitures: trims }); expect(history.canUndo).toBe(false);
+    });
+    it('une combinaison sortie puis rentrée garde ses jambes retouchées', () => {
+      const legs = { ...worn, design: { ...worn.design, port: 'rentre', bottom: 'combinaison', retouches: { bas: own.bas }, garnitures: { bas: trims.bas } } }, out = actions.setDesign(legs, { port: 'libre' });
+      expect(actions.setDesign(out, { port: 'rentre' }).design).toMatchObject({ retouches: { bas: own.bas }, garnitures: { bas: trims.bas } });
+      expect(actions.setDesign(legs, { bottom: 'crayon' }).design.retouches).toBeUndefined();
+    });
+    it('sans rien inventer pour une pièce qui n’en avait pas', () => {
+      const { pick, fail, design } = shop({ ...sewn, design: { ...sewn.design, retouches: undefined, garnitures: undefined } }); pick({ type: 'blouse' }); fail('type', 'blouse', 'chemise');
+      expect(design().retouches).toBeUndefined(); expect(design().garnitures).toBeUndefined();
+    });
   });
   it('« Annuler » oublie une pièce qui n’a pas pu être chargée, et rend la bonne couleur à choisir', () => {
     let clock = 0;

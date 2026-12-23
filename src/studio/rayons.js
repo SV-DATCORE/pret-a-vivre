@@ -1,6 +1,8 @@
 // Les pièces du vestiaire : hauts, bas souples et vestes. Chacune a son fichier, chargé une seule fois, quand on la choisit.
 import { fileOf, isDraped } from '../garment/souples.js';
 import { bottomsOf, drapedType, enrollDraped, isLate, isVeste, MODELS, vesteOf, vesteType } from '../garment/models.js';
+import { PIECES } from '../garment/retouches.js';
+import { nameOfPiece } from '../state.js';
 
 const MISSING = 'Cette pièce n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
 
@@ -57,6 +59,16 @@ export function shownVeste(design, worn, ready) {
 
 /** Une pièce de cette tenue n'est-elle pas encore chargée ? @param {ReturnType<typeof createDressing>} dressing @param {object} design */
 export const isFetching = ({ tops, drapes, vestes }, design) => [[tops, design.type], [drapes, bottomsOf(design)], [vestes, vesteOf(design)]].some(([shelf, kind]) => shelf.has(kind) && !shelf.get(kind));
+
+/** Retient, pour chaque pièce quittée, la dernière tenue où on l'a vue : si celle qui la remplace n'arrive pas, elle revient avec son travail. @param {object} store */
+export function createLeft(store) {
+  let all = Object.fromEntries(PIECES.map((piece) => [piece, {}]));
+  store.subscribe((state, before, action) => {
+    if (action === 'refuse' || state.design === before.design) return; // la pièce refusée n'a jamais été portée
+    for (const piece of PIECES) { const name = nameOfPiece(before.design, piece); if (name && name !== nameOfPiece(state.design, piece)) all = { ...all, [piece]: { ...all[piece], [name]: before.design } }; }
+  });
+  return { get all() { return all; } };
+}
 
 /**
  * La création telle qu'on peut la montrer : tant qu'un haut se charge, le mannequin garde ce qu'il porte.

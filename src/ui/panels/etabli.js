@@ -14,11 +14,12 @@ const ALONE = { haut: (d) => d, bas: drapedDesign, veste: vesteDesign };
 function createSlider({ studio, view, piece, field }) {
   const { label, unit } = FIELDS[field], id = `retouche-${piece}-${field}`, fine = unit ? 200 : 20; // pas : un demi-centimètre, ou un vingtième
   // Revenu à sa place de départ, un curseur ne dit pas qu'il a changé : la main levée ou partie termine aussi le geste.
-  let sliding = false;
-  const end = () => { if (!sliding) return; sliding = false; studio.tailor.drop(); view().history.hold(false); };
+  // Au clavier, chaque flèche est déjà un geste complet : l'historique réunit celles qui se suivent.
+  let sliding = false, typed = false;
+  const end = () => { if (!sliding) return; sliding = false; studio.tailor.drop(); if (!typed) view().history.hold(false); };
   const input = h('input', {
-    type: 'range', id, step: '1', onInput: () => { sliding = true; view().history.hold(true); studio.tailor.slide(piece, field, Number(input.value) / fine); },
-    onChange: end, onPointerup: end, onPointercancel: end, onBlur: end,
+    type: 'range', id, step: '1', onInput: () => { sliding = true; if (!typed) view().history.hold(true); studio.tailor.slide(piece, field, Number(input.value) / fine); },
+    onKeydown: () => { if (!sliding) typed = true; }, onPointerdown: () => { end(); typed = false; }, onChange: end, onPointerup: end, onPointercancel: end, onBlur: end,
   }), value = h('output', { for: id });
   return {
     field, input, root: h('div', { class: 'champ' }, h('div', { class: 'entre' }, h('label', { for: id }, label), value), input),

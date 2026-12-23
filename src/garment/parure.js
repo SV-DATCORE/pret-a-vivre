@@ -24,7 +24,8 @@ export const BUTTONS = { dore: ['bouton-dore', 'or'], nacre: ['bouton-nacre', 'b
 const matterOf = (role) => new MeshPhysicalMaterial(MATTERS[role]);
 /** La même matière, réduite à ce qu'un fichier 3D sait dire. @param {string} role @param {object} design couleurs résolues */
 export function plainOf(role, design) {
-  if (role === 'tissu' || role === 'ruban' || role === 'paillettes') return { color: role === 'ruban' ? darker(tintedBy(design)) : tintedBy(design), roughness: role === 'paillettes' ? 0.3 : 0.8, metalness: role === 'paillettes' ? 0.7 : 0 };
+  if (role === 'tissu' || role === 'ruban') { const tone = (own(design) && couponOf(design)?.teinte) || tintedBy(design); return { color: role === 'ruban' ? darker(tone) : tone, roughness: 0.8, metalness: 0 }; }
+  if (role === 'paillettes') return { color: tintedBy(design), roughness: 0.3, metalness: 0.7 };
   const { color, roughness, metalness = 0, vertexColors = false } = MATTERS[role];
   return { color, roughness, metalness, vertexColors };
 }
@@ -48,6 +49,11 @@ export function buttonOf(design, large = false) { // `under` : un bouton recouve
 /** Couleur d'une garniture teinte : celle du tissu, ou l'accent de la tenue. @param {object} design couleurs résolues */
 export const tintedBy = (design) => (ownTrims(design).ton === 'accent' ? design.second : design.corps);
 const own = (design) => ownTrims(design).ton !== 'accent';
+/** Le carreau du tissu photographié où se coupent le volant et le nœud, et combien de fois il se répète par mètre ; `null` s'ils sont unis. @param {object} design la pièce seule @returns {{ tile: HTMLCanvasElement, repeat: [number, number] }|null} */
+export function clothTile(design) {
+  const coupon = own(design) ? couponOf(design) : null, tile = coupon && boltOf(coupon.id);
+  return tile ? { tile, repeat: [CUT / tile.width / coupon.large, CUT / tile.height / coupon.large] } : null;
+}
 
 /** Un tissu qui n'a ni logo ni patron : la même armure que la pièce, lue en mètres. */
 function clothMaterial(uniforms, size) {
@@ -128,7 +134,7 @@ export function createFinery({ type, uniforms, size }) {
     },
     /** Teint les garnitures comme la pièce, ou de sa couleur d'accent. @param {object} design @param {object} worn matière de la pièce, déjà réglée */
     dye(design, worn) {
-      const coupon = own(design) ? couponOf(design) : null, tile = coupon && boltOf(coupon.id), next = tile ? [coupon.id, coupon.large].join() : '';
+      const coupon = own(design) ? couponOf(design) : null, { tile = null, repeat } = clothTile(design) ?? {}, next = tile ? [coupon.id, coupon.large].join() : '';
       LOOK.forEach((k) => { cloth[k] = worn[k]; }); tape.roughness = 0.85; tape.color.set(coupon?.teinte ?? tintedBy(design)).multiplyScalar(TAPE); // un ruban de sergé, un ton plus sombre
       cloth.sheenColor.copy(worn.sheenColor);
       if (!own(design)) cloth.sheenColor.set(tintedBy(design)).lerp({ r: 1, g: 1, b: 1 }, 0.18);
@@ -138,7 +144,7 @@ export function createFinery({ type, uniforms, size }) {
         cloth.map = blank;
         if (tile) {
           cloth.map = Object.assign(new CanvasTexture(tile), { colorSpace: SRGBColorSpace, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 });
-          cloth.map.repeat.set(CUT / tile.width / coupon.large, CUT / tile.height / coupon.large);
+          cloth.map.repeat.set(...repeat);
         }
       }
       matters.paillettes?.color.set(tintedBy(design)).lerp({ r: 1, g: 1, b: 1 }, 0.12);

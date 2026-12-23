@@ -152,9 +152,9 @@ describe('scène figée', () => {
   it('ne prend pas une couture pour un bord', () => {
     expect(rims(cloth).size).toBe(rims(cloth.toNonIndexed().setIndex([...Array(600).keys()])).size); expect(rims(new BoxGeometry()).size).toBe(0);
   });
-  it('remplace le mannequin par la tenue figée', () => {
-    const map = picture(), live = new Group().add(mesh(new BoxGeometry(), new MeshStandardMaterial())), scene = new Group().add(live, mesh(new PlaneGeometry(), new MeshStandardMaterial())), outfit = new Group().add(mesh(new PlaneGeometry(), new MeshStandardMaterial({ map }), 2));
-    const { mesh: joined, ledger } = freeze({ studio: { scene, mannequin: { root: live }, garments: { tee: { group: new Group() } }, drapes: { all: () => [] }, vestes: { all: () => [] }, pins: { root: new Group() }, wardrobe: { garment: { mesh: { name: 'tee' } } } }, outfit });
+  it('remplace le mannequin par la tenue figée, sans les épingles de l’établi', () => {
+    const map = picture(), live = new Group().add(mesh(new BoxGeometry(), new MeshStandardMaterial())), pinned = new Group().add(mesh(new BoxGeometry(), new MeshStandardMaterial())), scene = new Group().add(live, pinned, mesh(new PlaneGeometry(), new MeshStandardMaterial())), outfit = new Group().add(mesh(new PlaneGeometry(), new MeshStandardMaterial({ map }), 2));
+    const { mesh: joined, ledger } = freeze({ studio: { scene, mannequin: { root: live }, garments: { tee: { group: new Group() } }, drapes: { all: () => [] }, vestes: { all: () => [] }, pins: { root: new Group() }, tailor: { root: pinned }, wardrobe: { garment: { mesh: { name: 'tee' } } } }, outfit });
     expect(joined.index).toHaveLength(12); expect(ledger.pages.fine).toHaveLength(1);
   });
 });

@@ -65,7 +65,7 @@ async function fitting() {
   await select('Chemise'); await page.waitForFunction(() => !window.studio.timeline.busy);
   await select('Style');
   await select('Ample');
-  await select('Lin');
+  await select('Tissus'); await select('Lin'); await select('Style');
   await select('Passepoil');
   await page.waitForTimeout(1900);
   await shot('4-style');
@@ -87,7 +87,7 @@ async function fitting() {
     await page.waitForFunction(() => !window.studio.timeline.busy);
     faults.push(...(await overflow()).map((x) => `déborde (${model}) ${x}`));
   }
-  await select('Maillot'); await select('Mesh'); await select('Rentré');
+  await select('Maillot'); await select('Tissus'); await select('Mesh'); await select('Style'); await select('Rentré');
   if (!await page.evaluate(() => window.studio.mannequin.meshes.trousers.visible && Object.entries(window.studio.mannequin.meshes).some(([name, mesh]) => /^(belt|ceinture)/i.test(name) && mesh.visible))) faults.push('Maillot rentré sans pantalon ou ceinture');
   await page.waitForTimeout(2500); await shot('4-maillot');
   faults.push(...(await overflow()).map((x) => `déborde (maillot) ${x}`));
@@ -99,7 +99,7 @@ async function fitting() {
   })) faults.push('Robe mal habillée');
   if (await page.getByRole('radio', { name: 'Rentré', exact: true }).isVisible()) faults.push('La robe propose encore de se rentrer');
   faults.push(...(await overflow()).map((x) => `déborde (robe) ${x}`));
-  await select('Chemise'); await select('Cintrée'); await select('Popeline'); await select('Contraste');
+  await select('Chemise'); await select('Cintrée'); await select('Tissus'); await select('Popeline'); await select('Style'); await select('Contraste');
   await page.waitForTimeout(2100);
   await press('Lancer le défilé');
   await page.waitForFunction(() => window.store.get().step === 'defile' && window.studio.runway.open === 1);
