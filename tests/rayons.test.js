@@ -1,0 +1,140 @@
+// Les rayons du vestiaire : pièces chargées à la demande, et ce que l'atelier montre en attendant.
+import { describe, expect, it, vi } from 'vitest';
+import { cleanCreation } from '../src/vestiaire/creation.js';
+import { isLate, isMoulded, jackets, MODELS, partsOf, recuts, tucks, vesteDesign, vesteOf, VESTES } from '../src/garment/models.js';
+import { actions, createStore, INITIAL } from '../src/state.js';
+import { createDressing, createPatience, shownVeste } from '../src/studio/rayons.js';
+import { createHistory } from '../src/vue/historique.js';
+
+const files = { crayon: '/crayon', large: '/large', blouse: '/blouse', blazer: '/blazer' };
+/** Un atelier de poche. `load` : lecture des fichiers. */
+function dressing(load) {
+  const geo = { garments: {} }, garments = {}, open = vi.fn((type) => { garments[type] = { type }; }), dress = vi.fn((type, part) => ({ type, part }));
+  return { ...createDressing({ files, load, dress, geo, garments, open }), geo, garments, opened: open, dress };
+}
+const part = (url) => Promise.resolve({ url, sheet: [2.4] });
+
+describe('rayons', () => {
+  it('charge une pièce une seule fois, et la rend ensuite aussitôt', async () => {
+    const load = vi.fn(part), { drapes } = dressing(load);
+    expect(drapes.get('crayon')).toBeNull();
+    const [a, b] = await Promise.all([drapes.open('crayon'), drapes.open('crayon')]);
+    expect(a).toBe(b); expect(drapes.get('crayon')).toBe(a); expect(load).toHaveBeenCalledTimes(1);
+    expect(drapes.all()).toEqual([a]);
+  });
+  it('la combinaison et le pantalon large partagent le même tissu', async () => {
+    const load = vi.fn(part), { drapes } = dressing(load);
+    expect(await drapes.open('combinaison')).toBe(await drapes.open('large'));
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it('un chargement raté se retente au choix suivant', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('réseau')).mockImplementation(part), { vestes } = dressing(load);
+    await expect(vestes.open('blazer')).rejects.toThrow('Vérifiez la connexion');
+    expect(vestes.get('blazer')).toBeNull();
+    expect(await vestes.open('blazer')).toMatchObject({ type: 'veste-blazer' });
+  });
+  it('un haut se range avec les autres avant son premier essayage', async () => {
+    const { tops, geo, opened } = dressing(part);
+    expect(await tops.open('blouse')).toBe(MODELS.blouse);
+    expect(geo.garments.blouse.url).toBe('/blouse'); expect(opened).toHaveBeenCalledWith('blouse');
+  });
+  it('ne connaît que les pièces de son rayon', async () => {
+    const load = vi.fn(part), { tops, drapes, vestes } = dressing(load);
+    for (const [shelf, kind] of [[tops, 'tee'], [tops, 'constructor'], [drapes, 'trousers'], [drapes, undefined], [vestes, null], [vestes, 'toString']]) {
+      expect(shelf.has(kind)).toBe(false); expect(shelf.get(kind)).toBeNull(); expect(await shelf.open(kind)).toBeNull();
+    }
+    expect(load).not.toHaveBeenCalled();
+  });
+  it('tant qu’un haut se charge, le mannequin garde ce qu’il porte', async () => {
+    const shelves = dressing(part), base = { type: 'tee' }, patient = createPatience(shelves, base);
+    const asked = { design: { type: 'blouse' }, set: 'salon' };
+    expect(patient(asked)).toEqual({ design: base, set: 'salon' });
+    const worn = { design: { type: 'polo' } };
+    expect(patient(worn)).toBe(worn); expect(patient(asked).design).toBe(worn.design);
+    await shelves.tops.open('blouse');
+    expect(patient(asked)).toBe(asked);
+  });
+});
+
+describe('règles du vestiaire', () => {
+  it('sait quels hauts arrivent après coup', () => {
+    expect(Object.keys(MODELS).filter(isLate)).toEqual(['chemisier', 'blouse', 'raglan', 'bustier']);
+    expect(isLate('constructor')).toBe(false); expect(isLate(undefined)).toBe(false);
+  });
+  it('un bustier se porte dessus, sans manches, dans une seule coupe', () => {
+    expect(isMoulded('bustier')).toBe(true); expect(isMoulded('tee')).toBe(false);
+    expect(tucks('bustier')).toBe(false); expect(recuts('bustier')).toBe(false); expect(recuts('blouse')).toBe(true);
+    expect(partsOf('bustier')).not.toContain('manches');
+  });
+  it('une veste ne va ni sur une robe, ni sur une manche ample', () => {
+    const worn = (design) => vesteOf({ port: 'libre', veste: 'blazer', ...design });
+    expect(worn({ type: 'chemise' })).toBe('blazer'); expect(worn({ type: 'bustier' })).toBe('blazer');
+    for (const type of ['robe', 'blouse', 'chemisier']) { expect(jackets(type)).toBe(false); expect(worn({ type })).toBeNull(); }
+    expect(worn({ type: 'chemise', veste: 'cape' })).toBeNull(); expect(worn({ type: 'chemise', veste: undefined })).toBeNull();
+  });
+  it('un manteau tombe sur un pantalon ou une jupe étroite, jamais sur une jupe ample', () => {
+    const coat = (bottom) => vesteOf({ type: 'chemise', port: 'rentre', veste: 'manteau', bottom });
+    expect(coat('trousers')).toBe('manteau'); expect(coat('large')).toBe('manteau'); expect(coat('crayon')).toBe('manteau');
+    for (const wide of ['plissee', 'godets', 'etages', 'traine']) expect(coat(wide)).toBeNull();
+  });
+  it('la veste vue seule est d’une couleur unie, sans logo', () => {
+    const seen = vesteDesign({ type: 'chemise', veste: 'blazer', surtout: 'encre', drap: 'mat', corps: 'craie', motif: 'rayures', coupe: 'ample', zones: ['coeur'] });
+    expect(seen).toMatchObject({ type: 'veste-blazer', corps: 'encre', manches: 'encre', motif: 'uni', tissu: 'mat', coupe: 'droite', zones: [] });
+  });
+  it('la veste d’avant reste en place tant que la suivante se charge', () => {
+    const design = { type: 'chemise', port: 'rentre', bottom: 'crayon', veste: 'manteau' }, none = () => false;
+    expect(shownVeste(design, 'blazer', () => true)).toBe('manteau');
+    expect(shownVeste(design, 'blazer', none)).toBe('blazer'); expect(shownVeste(design, null, none)).toBeNull();
+    expect(shownVeste({ ...design, veste: undefined }, 'blazer', none)).toBeNull();
+    expect(shownVeste({ ...design, bottom: 'plissee', veste: 'blazer' }, 'manteau', none)).toBeNull();
+  });
+  it('chaque veste se ferme au-dessus de son ouverture', () => {
+    for (const { closed: [low, high], hem, sleeve, cuff } of Object.values(VESTES)) { expect(low).toBeGreaterThan(hem); expect(high).toBeGreaterThan(low); expect(cuff).toBeGreaterThan(sleeve); }
+  });
+});
+
+describe('état et mémoire', () => {
+  const worn = actions.setDesign(INITIAL, { type: 'chemise', veste: 'blazer' });
+  it('une veste choisie prend une couleur, et la garde', () => {
+    expect(worn.design.surtout).toBe('noir');
+    const red = actions.setDesign(worn, { surtout: 'garance' });
+    expect(actions.setDesign(actions.setDesign(red, { veste: undefined }), { veste: 'manteau' }).design.surtout).toBe('garance');
+  });
+  it('la couleur de la veste ne se choisit que si elle est portée', () => {
+    expect(partsOf('chemise', worn.design)).toContain('surtout'); expect(partsOf('chemise', { ...worn.design, veste: undefined })).not.toContain('surtout');
+    const chosen = actions.set(worn, { part: 'surtout' });
+    expect(actions.setDesign(chosen, { veste: undefined }).part).toBe('corps');
+  });
+  it('une pièce qui ne se charge pas laisse la place à celle qui est portée', () => {
+    expect(actions.refuse(worn, 'veste', 'blazer', undefined).design.veste).toBeUndefined();
+    expect(actions.refuse(worn, 'veste', 'manteau', undefined)).toBe(worn);
+    expect(actions.refuse(actions.setDesign(INITIAL, { type: 'blouse' }), 'type', 'blouse', 'tee').design.type).toBe('tee');
+  });
+  it('une combinaison absente rend le short sorti d’avant', () => {
+    const shorts = actions.setDesign(INITIAL, { type: 'chemise', port: 'libre', bottom: 'shorts' }), asked = actions.setDesign(shorts, { bottom: 'combinaison' });
+    expect(asked.design.port).toBe('rentre');
+    expect(actions.refuse(asked, 'bottom', 'combinaison', 'shorts').design).toMatchObject({ bottom: 'shorts', port: 'libre' });
+    expect(actions.refuse(asked, 'bottom', 'combinaison', 'crayon').design).toMatchObject({ bottom: 'crayon', port: 'rentre' });
+  });
+  it('« Annuler » oublie une pièce qui n’a pas pu être chargée, et rend la bonne couleur à choisir', () => {
+    let clock = 0;
+    const store = createStore({ ...INITIAL }), history = createHistory({ store, now: () => (clock += 1000) });
+    store.dispatch('setDesign', { type: 'chemise' }); store.dispatch('setDesign', { veste: 'blazer' }); store.dispatch('setDesign', { corps: 'encre' });
+    store.dispatch('refuse', 'veste', 'blazer', undefined);
+    expect(store.get().design).toMatchObject({ type: 'chemise', corps: 'encre' }); expect(store.get().design.veste).toBeUndefined();
+    history.undo(); expect(store.get().design.veste).toBeUndefined();
+    store.dispatch('setDesign', { veste: 'manteau' }); store.dispatch('set', { part: 'surtout' });
+    history.undo(); expect(store.get().design.veste).toBeUndefined(); expect(store.get().part).toBe('corps');
+    history.redo(); expect(store.get().design.veste).toBe('manteau');
+  });
+  it('un haut qui ne se rentre pas reste sorti, même si un lien dit le contraire', () => {
+    const read = (type) => cleanCreation({ design: { ...worn.design, type, port: 'rentre' }, logo: INITIAL.logo }).design.port;
+    expect(read('bustier')).toBe('libre'); expect(read('robe')).toBe('libre'); expect(read('chemise')).toBe('rentre');
+  });
+  it('une création gardée retrouve sa veste ; un nom inconnu disparaît', () => {
+    const kept = cleanCreation({ design: { ...worn.design, drap: 'mat' }, logo: INITIAL.logo });
+    expect(kept.design).toMatchObject({ veste: 'blazer', surtout: 'noir', drap: 'mat' });
+    const odd = cleanCreation({ design: { ...worn.design, veste: 'constructor', surtout: 'or massif', drap: 'papier' }, logo: INITIAL.logo }).design;
+    expect(odd.veste).toBeUndefined(); expect(odd.surtout).toBeUndefined(); expect(odd.drap).toBeUndefined();
+  });
+});

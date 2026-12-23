@@ -1,7 +1,7 @@
 // Pointage dans la scène : poser, attraper, agrandir ou incliner un logo ; désigner une tenue du portant.
 import { Matrix4, Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { COLLAR_FOLD } from '../garment/atlas.js';
-import { fromLocal, regionAt, resolvePlacements, toLocal } from '../garment/design.js';
+import { fromLocal, resolvePlacements, toLocal } from '../garment/design.js';
 import { WAIST } from '../garment/models.js';
 import { CORNERS } from './pins.js';
 
@@ -26,36 +26,44 @@ export function createPicker({ rig, wardrobe, rack, store, pins, size }) {
     const ry = (rest.getY(a) + rest.getY(b) + rest.getY(c)) / 3;
     return !(ry < WAIST && Math.abs(rx) < 0.26);
   };
-  const fabric = (x, y) => { aim(x, y); const hit = ray.intersectObjects(wardrobe.garment.cut, false).find(visible), at = hit?.uv && [hit.uv.x, hit.uv.y]; return at && at[1] < COLLAR_FOLD ? at : null; };
-  const spots = () => { const { design, placements } = store.get(); return resolvePlacements(design, placements); };
+  // Une veste couvre le haut : on ne pose rien à travers elle.
+  const hides = ({ distance }) => wardrobe.jacket && ray.intersectObjects(wardrobe.jacket.cut, false).some((over) => over.distance < distance);
+  const fabric = (x, y) => { aim(x, y); const found = ray.intersectObjects(wardrobe.garment.cut, false).find(visible), hit = found && !hides(found) ? found : null, at = hit?.uv && [hit.uv.x, hit.uv.y]; return at && at[1] < COLLAR_FOLD ? at : null; };
+  const spots = () => { const { design, placements } = store.get(); return resolvePlacements(design, placements).map(wardrobe.garment.stretched); };
   const pinAt = (x, y, kind) => {
     const { w, h } = size(), reach = REACH[kind] ?? REACH.mouse;
     const far = pins.heads().map((p) => { if (!p) return Infinity; seen.copy(p).project(rig.camera); return Math.hypot(((seen.x + 1) / 2) * w - x, ((1 - seen.y) / 2) * h - y); });
     const best = far.indexOf(Math.min(...far));
     return best >= 0 && far[best] < reach ? best : -1;
   };
+  const onScreen = (p) => { const { w, h } = size(); seen.copy(p).project(rig.camera); return [((seen.x + 1) / 2) * w, ((1 - seen.y) / 2) * h]; };
+  const centre = (id) => {
+    const spot = spots().find((p) => p.id === id), flat = spot && wardrobe.garment.locate(spot.at);
+    return flat ? onScreen(hitPoint.setFromMatrixPosition(flat)) : null;
+  };
+  // Écart entre le doigt et le centre du logo, à l'écran : le même d'une pièce de tissu à l'autre.
+  const gripOf = (id, [x, y]) => { const c = centre(id); return c ? [x - c[0], y - c[1]] : [0, 0]; };
   return {
-    fabric,
+    fabric, gripOf,
+    /** Centre d'un logo à l'écran, en pixels. */
+    centre,
     // Ce que le doigt touche : une épingle du logo choisi, un logo, ou rien.
     logo(x, y, kind = 'mouse') {
       if (!wardrobe.dressed) return null;
       const at = fabric(x, y), list = spots(), chosen = list.find((p) => p.id === store.get().logoId);
-      const inside = (p, limit) => at && toLocal(at, p).every((v) => Math.abs(v) < limit);
+      const inside = (p, limit) => at && toLocal(at, p, wardrobe.garment.layout.size).every((v) => Math.abs(v) < limit);
       // Le cœur du logo déplace toujours, même quand les épingles sont très proches.
       const corner = chosen && !inside(chosen, 0.3) ? pinAt(x, y, kind) : -1;
       if (corner >= 0) return { id: chosen.id, corner };
       const found = chosen && inside(chosen, GRIP) ? chosen : list.findLast((p) => inside(p, GRIP));
-      return found ? { id: found.id, grip: [at[0] - found.at[0], at[1] - found.at[1]] } : null;
+      return found ? { id: found.id, grip: gripOf(found.id, [x, y]) } : null;
     },
     drag(grab, x, y) {
       const spot = spots().find((p) => p.id === grab.id);
       if (!spot) return;
       if (grab.corner === undefined) {
-        const at = fabric(x, y);
-        if (!at) return;
-        const moved = [at[0] - grab.grip[0], at[1] - grab.grip[1]], stays = regionAt(moved) === regionAt(at) && wardrobe.garment.find(moved);
-        // En changeant de pièce de tissu (ou au bord), le logo vient se centrer sous le doigt.
-        store.dispatch('adjustLogo', grab.id, { at: stays ? moved : at });
+        const at = fabric(x - grab.grip[0], y - grab.grip[1]);
+        if (at) store.dispatch('adjustLogo', grab.id, { at });
         return;
       }
       const flat = wardrobe.garment.locate(spot.at);
@@ -70,7 +78,7 @@ export function createPicker({ rig, wardrobe, rack, store, pins, size }) {
     nudge(id, dx, dy) {
       const spot = spots().find((p) => p.id === id);
       if (!spot) return;
-      const at = fromLocal([dx, dy], { ...spot, width: 1, angle: 0 });
+      const at = fromLocal([dx, dy], { ...spot, width: 1, angle: 0 }, wardrobe.garment.layout.size);
       if (wardrobe.garment.find([at[0] + Math.sign(dx) * NUDGE_MARGIN, at[1]])) store.dispatch('adjustLogo', id, { at });
     },
     example(x, y) {

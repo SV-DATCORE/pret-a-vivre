@@ -1,8 +1,10 @@
 // Structure de la page : étapes, outils, avis et place laissée à la scène.
-import { button, h, svg } from './dom.js';
+import { PARADE } from '../collection.js';
+import { h, svg } from './dom.js';
 
-export const STEPS = [{ id: 'logo', label: 'Logo' }, { id: 'tenue', label: 'Tenue' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Exemples' }];
-const NOTICE = 7000, CURTAIN = 900;
+export const STEPS = [{ id: 'tenue', label: 'Tenue' }, { id: 'logo', label: 'Griffe' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Collection' }];
+const NOTICE = 7000, CURTAIN = 1300, VEIL = 620, THREADING = 'On enfile l’aiguille…', PRESSING = 'On repasse les tenues…';
+const SCENE = { visite: 'Visite de la maison en 3D. Flèches haut et bas pour suivre le fil.', atelier: 'Atelier en 3D. Flèches pour tourner autour, touches plus et moins pour zoomer.' };
 // Panneau à droite : la même règle que dans style.css.
 const WIDE = '(min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 500px)';
 export const MOBILE = '(max-width: 899px), (orientation: landscape) and (max-height: 500px)';
@@ -17,8 +19,8 @@ const ICONS = {
   camera: () => icon(['path', { d: 'M4 8.5h3l1.5-2.5h7L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 4 8.5Z' }], ['circle', { cx: '12', cy: '14', r: '3.2' }]),
 };
 
-export function createShell({ store, go, pickFile }) {
-  let timer = 0, handlers = {};
+export function createShell({ store, go }) {
+  let timer = 0, curtain = 0, handlers = {};
   function notify(message) {
     const node = $('avis');
     node.textContent = message; node.hidden = false;
@@ -37,8 +39,9 @@ export function createShell({ store, go, pickFile }) {
     ICONS.camera(), h('span', { class: 'libelle-court' }, 'Cam'));
   const full = h('button', { type: 'button', class: 'outil large', onClick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => notify('Le plein écran n’est pas disponible ici.')) }, 'Plein écran');
   full.hidden = !document.documentElement.requestFullscreen;
-  $('outils').append(sound, tilt, camera, full);
-  $('appels').append(button('Importer mon logo', pickFile, 'principal'), button('Essayer avec un exemple', () => go('logo'), 'clair'));
+  const skip = h('button', { type: 'button', class: 'outil passage', onClick: () => go('tenue') }, 'Aller à l’atelier');
+  $('outils').append(skip, sound, tilt, camera, full);
+  document.querySelectorAll('[data-etape]').forEach((node) => node.addEventListener('click', () => go(node.dataset.etape)));
 
   // Poignée mobile du panneau : permet de réduire le menu pour voir presque tout le mannequin, ou de l'agrandir.
   const aside = $('panneau'), body = h('div', { class: 'etiquette-corps' });
@@ -83,12 +86,19 @@ export function createShell({ store, go, pickFile }) {
       aside.hidden = !panel;
       if (moved && panel && aside.dataset.size === 'plie') setSize('compact');
     },
-    progress(p) { $('couture').style.setProperty('--fait', String(p)); if (p > 0.5) $('couture-texte').textContent = 'On repasse les tenues…'; },
-    open() { const r = $('rideau'); r.classList.add('leve'); setTimeout(() => { r.hidden = true; }, CURTAIN); },
+    progress(p) { $('couture').style.setProperty('--fait', String(p)); if (p > 0.5) $('couture-texte').textContent = PRESSING; },
+    /** Lève le rideau. */
+    open() { const r = $('rideau'); r.classList.add('leve'); clearTimeout(curtain); curtain = setTimeout(() => { r.hidden = true; }, CURTAIN); },
+    /** Le rabaisse, le temps de finir un montage. */
+    close() { const r = $('rideau'); clearTimeout(curtain); $('couture-texte').textContent = THREADING; r.hidden = false; void r.offsetWidth; r.classList.remove('leve', 'panne'); },
+    /** Éclair de lumière entre la visite et l'atelier. */
+    veil(on) { $('voile').classList.toggle('plein', on); return new Promise((r) => setTimeout(r, on ? VEIL : 0)); },
     fail(message) { $('rideau').classList.add('panne'); $('couture-texte').textContent = message; },
     update(state, cameraOn = false) {
-      document.body.dataset.step = state.step;
-      $('accueil').hidden = state.step !== 'accueil';
+      const home = state.step === 'accueil';
+      Object.assign(document.body.dataset, { step: state.step, decor: state.set });
+      $('accueil').hidden = !home;
+      $('scene').setAttribute('aria-label', home ? SCENE.visite : SCENE.atelier);
       tabs.forEach(({ id, node }) => { if (id === state.step) node.setAttribute('aria-current', 'step'); else node.removeAttribute('aria-current'); });
       const soundLabel = state.sound ? 'Couper le son' : 'Activer le son';
       soundLong.textContent = soundLabel;
@@ -101,10 +111,13 @@ export function createShell({ store, go, pickFile }) {
     },
     // Marges occupées par l'interface : la caméra cadre le sujet dans ce qui reste.
     insets(step) {
-      const top = box('.entete').bottom, home = step === 'accueil', side = box(home ? '#accueil' : '#panneau');
+      if (step === 'accueil') return null;
+      const top = box('.entete').bottom, side = box('#panneau');
+      // Au grand défilé, pas de panneau : le programme borde le bas de l'écran sur téléphone.
+      if (step === PARADE) return { left: 0, right: 0, top, bottom: innerHeight - box(matchMedia(WIDE).matches ? '.pied' : '#programme').top };
       if (!matchMedia(WIDE).matches) return { left: 0, right: 0, top, bottom: Math.max(0, innerHeight - side.top) };
       const bottom = innerHeight - box('.pied').top;
-      return home ? { left: side.right, right: 0, top: top * 0.6, bottom } : { left: 0, right: innerWidth - side.left, top, bottom };
+      return { left: 0, right: innerWidth - side.left, top, bottom };
     },
   };
 }

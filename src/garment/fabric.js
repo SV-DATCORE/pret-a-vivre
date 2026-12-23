@@ -1,82 +1,102 @@
-import { MODELS } from './models.js';
 // Peint le patron du vêtement : couleurs, motifs, flocage, coutures, plis de confection et armures textiles.
-import {
-  CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, SRGBColorSpace,
-} from 'three';
-import { ATLAS, REGION, sleeveUV, torsoUV } from './atlas.js';
+import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, Source } from 'three';
+import { ATLAS, REGION, SIZE, sleeveUV, TORSO_LOW, torsoUV } from './atlas.js';
+import { sheetFor } from './feuille.js';
+import { isImported, isMoulded, isWhole, layoutOf, modelOf } from './models.js';
+import { carveVeste, shadeVeste } from './devants.js';
+import { BUSTIER_SHEET, DRESS_SHEET, trimBustier, trimDress } from './robe.js';
 import { weaveOf } from './tailoring.js';
 import { shade } from '../core/color.js';
 
-export const SIZE = 2048;
+export { SIZE };
 const PX = SIZE / ATLAS; // pixels par mètre
 const toPx = ([u, v]) => [u * SIZE, (1 - v) * SIZE];
 const canvasOf = (size) => Object.assign(document.createElement('canvas'), { width: size, height: size });
 
-const PANELS = [REGION.front, REGION.back];
+// Manches à peindre : aucune sur un modèle qui n'a pas de poignet.
+// Les poignets d'une tenue importée n'ont pas de place fixe sur la feuille : leur bord cousu suffit.
+// Un poignet rapporté est rangé à part, dans l'angle libre de la feuille (CUFF_SPOT de tools/couture/manches.py).
+const CUFF = { u: .245, half: .100, top: -.040, low: .022 };
+const cuffsOf = (type) => (modelOf(type).gathered ? sleevesOf(type) : []);
+const cuffRect = (r) => {
+  const side = r === REGION.sleeveL ? -1 : 1, [x0, y0] = toPx(sleeveUV(r, CUFF.top, side * CUFF.u - CUFF.half)), [x1, y1] = toPx(sleeveUV(r, CUFF.low, side * CUFF.u + CUFF.half));
+  return [x0, y0, x1 - x0, y1 - y0];
+};
+// Manches finies par un ourlet, et hauteur où il commence.
+const hemsOf = (type) => (modelOf(type).gathered ? [] : sleevesOf(type));
+const hemLine = (r, type) => toPx(sleeveUV(r, modelOf(type).cuff + (modelOf(type).sheet ?? 0), 0))[1];
+const sleevesOf = (type) => (modelOf(type).cuff && !isImported(type) ? [REGION.sleeveL, REGION.sleeveR] : []);
 const panelRect = (region) => { const [x, y] = toPx(torsoUV(region, 0, 1.1)); return { cx: x, cy: y, half: 0.34 * PX }; };
+/** Peint dans le devant ou le dos d'un haut. `draw` reçoit le milieu, la hauteur en pixels d'une hauteur du patron, le côté et le bas de la pièce. */
 const inPanel = (ctx, region, draw) => {
-  const { cx, half } = panelRect(region), bottom = toPx(torsoUV(region, 0, 0.745))[1];
+  const { cx, half } = panelRect(region), bottom = toPx(torsoUV(region, 0, TORSO_LOW))[1];
   ctx.save();
   ctx.beginPath();
   ctx.rect(cx - half, 0, half * 2, bottom);
   ctx.clip();
-  draw(cx, (y) => toPx(torsoUV(region, 0, y))[1], region === REGION.front ? 1 : -1);
+  draw(cx, (y) => toPx(torsoUV(region, 0, y))[1], region === REGION.front ? 1 : -1, TORSO_LOW);
   ctx.restore();
 };
+const PANELS = [REGION.front, REGION.back];
+// Feuille à peindre : ses pixels par mètre, et de quoi peindre dans chacune de ses pièces.
+const TOP_SHEET = { px: PX, each: (ctx, draw) => PANELS.forEach((region) => inPanel(ctx, region, draw)) };
+const sheetOf = (type) => (isImported(type) || modelOf(type).layer ? { px: SIZE / layoutOf(type).size } : isWhole(type) ? DRESS_SHEET : isMoulded(type) ? BUSTIER_SHEET : TOP_SHEET);
 
+// `paint(ctx, feuille, serré)` : les hauteurs sont celles du patron, le motif continue d'une pièce à l'autre.
 export const PATTERNS = {
   uni: { label: 'Uni', paint: () => {} },
   carreaux: {
     label: 'Carreaux',
-    paint: (ctx) => PANELS.forEach((r) => inPanel(ctx, r, (cx, Y) => {
-      for (let i = -9; i <= 10; i++) {
+    paint: (ctx, { px, each }) => each(ctx, (cx, Y) => {
+      for (let i = -16; i <= 16; i++) {
         for (const [shift, width] of [[0, .0023], [.006, .0009]]) {
-          ctx.fillRect(cx + (i * .062 + shift) * PX, 0, width * PX, SIZE);
-          ctx.fillRect(0, Y(1.14 + i * .062 + shift), SIZE, width * PX);
+          ctx.fillRect(cx + (i * .062 + shift) * px, 0, width * px, SIZE);
+          ctx.fillRect(0, Y(1.14 + i * .062 + shift), SIZE, width * px);
         }
       }
-    })),
+    }),
   },
   losanges: {
     label: 'Losanges',
-    paint: (ctx) => PANELS.forEach((r) => inPanel(ctx, r, (cx, Y) => {
-      ctx.translate(cx, Y(1.2)); ctx.scale(.036 * PX, .047 * PX);
+    paint: (ctx, { px, each }) => each(ctx, (cx, Y, dir, low) => {
+      const down = Math.ceil((1.2 - low) / .047) + 1, wide = Math.ceil((SIZE / px) / .072);
+      ctx.translate(cx, Y(1.2)); ctx.scale(.036 * px, .047 * px);
       ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = .045;
-      for (let i = -10; i <= 10; i++) for (let j = -11; j <= 8; j++) {
+      for (let i = -wide; i <= wide; i++) for (let j = -11; j <= down; j++) {
         if ((i+j)%2) continue;
         ctx.beginPath(); ctx.moveTo(i-1,j); ctx.lineTo(i,j-1); ctx.lineTo(i+1,j); ctx.lineTo(i,j+1); ctx.closePath(); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(i-.17,j); ctx.lineTo(i,j-.38); ctx.lineTo(i+.17,j); ctx.lineTo(i,j+.38); ctx.fill();
       }
-    })),
+    }),
   },
   rayures: {
     label: 'Rayures',
-    paint: (ctx, fine) => PANELS.forEach((r) => inPanel(ctx, r, (cx) => {
-      const step = (fine ? 0.022 : 0.094) * PX, w = step * (fine ? 0.16 : 0.5);
+    paint: (ctx, { px, each }, fine) => each(ctx, (cx) => {
+      const step = (fine ? 0.022 : 0.094) * px, w = step * (fine ? 0.16 : 0.5);
       for (let i = -16; i <= 16; i++) ctx.fillRect(cx + i * step - w / 2, 0, w, SIZE);
-    })),
+    }),
   },
   bandes: {
     label: 'Marinière',
-    paint: (ctx, fine) => {
+    paint: (ctx, { px, each }, fine) => {
       const step = fine ? 0.03 : 0.062, w = step * 0.42;
-      PANELS.forEach((r) => inPanel(ctx, r, (cx, Y) => { for (let y = 0.8; y < 1.4; y += step) ctx.fillRect(0, Y(y + w), SIZE, w * PX); }));
+      each(ctx, (cx, Y, dir, low) => { for (let y = 0.8 - step * Math.max(0, Math.ceil((0.8 - low) / step)); y < 1.4; y += step) ctx.fillRect(0, Y(y + w), SIZE, w * px); });
     },
   },
   torse: {
     label: 'Bande',
-    paint: (ctx) => PANELS.forEach((r) => inPanel(ctx, r, (cx, Y) => { ctx.fillRect(0, Y(1.3), SIZE, 0.125 * PX); ctx.fillRect(0, Y(1.318), SIZE, 0.007 * PX); ctx.fillRect(0, Y(1.164), SIZE, 0.007 * PX); })),
+    paint: (ctx, { px, each }) => each(ctx, (cx, Y) => { ctx.fillRect(0, Y(1.3), SIZE, 0.125 * px); ctx.fillRect(0, Y(1.318), SIZE, 0.007 * px); ctx.fillRect(0, Y(1.164), SIZE, 0.007 * px); }),
   },
   echarpe: {
     label: 'Écharpe',
-    paint: (ctx) => PANELS.forEach((r) => inPanel(ctx, r, (cx, Y, dir) => {
+    paint: (ctx, { px, each }) => each(ctx, (cx, Y, dir) => {
       ctx.translate(cx, Y(1.16)); ctx.scale(dir, 1); ctx.rotate(-0.86);
-      ctx.fillRect(-SIZE, -0.06 * PX, SIZE * 2, 0.12 * PX); ctx.fillRect(-SIZE, 0.07 * PX, SIZE * 2, 0.008 * PX);
-    })),
+      ctx.fillRect(-SIZE, -0.06 * px, SIZE * 2, 0.12 * px); ctx.fillRect(-SIZE, 0.07 * px, SIZE * 2, 0.008 * px);
+    }),
   },
   moitie: {
     label: 'Moitié',
-    paint: (ctx) => PANELS.forEach((r) => inPanel(ctx, r, (cx, Y, dir) => ctx.fillRect(dir > 0 ? cx : cx - SIZE, 0, SIZE, SIZE))),
+    paint: (ctx, { each }) => each(ctx, (cx, Y, dir) => ctx.fillRect(dir > 0 ? cx : cx - SIZE, 0, SIZE, SIZE)),
   },
 };
 
@@ -112,8 +132,8 @@ function paintCollarShade(ctx, line) {
 // et se retrouvent aussi sur les textures exportées.
 const placket = (type) => ({
   offset: type === 'tunique' ? -.067 : 0,
-  top: type === 'tunique' ? 1.49 : 1.4,
-  end: type === 'polo' ? 1.275 : .745,
+  top: type === 'tunique' ? 1.49 : modelOf(type).placket ?? 1.4,
+  end: type === 'polo' ? 1.275 : TORSO_LOW,
 });
 function trim(ctx, design) {
   const { type, corps, second, bas, galon, manches, poche } = design;
@@ -125,9 +145,9 @@ function trim(ctx, design) {
     ctx.setLineDash([5, 3]); ctx.lineWidth = 1.5; ctx.strokeStyle = ink;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.stroke(); ctx.setLineDash([]);
   };
-  for (const r of [REGION.sleeveL, REGION.sleeveR]) {
-    const y = toPx(sleeveUV(r, MODELS[type].cuff, 0))[1];
-    const x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
+  if (contrast) for (const r of cuffsOf(type)) band(...cuffRect(r), second);
+  for (const r of hemsOf(type)) {
+    const y = hemLine(r, type), x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
     band(x, y, w, SIZE - y, contrast || type === 'maillot' ? second : manches);
     // Ombre douce au-dessus du poignet + légères fronces de manche sur chemise et tunique.
     const cuffShade = ctx.createLinearGradient(0, y - 16, 0, y);
@@ -152,7 +172,7 @@ function trim(ctx, design) {
       if (shirt || contrast) band(x, y + 24, w, 3, type === 'maillot' ? corps : contrast ? bas : second);
     }
   }
-  if (MODELS[type].buttons) {
+  if (modelOf(type).buttons) {
     inPanel(ctx, REGION.front, (cx, Y) => {
       const { offset, top: start, end } = placket(type);
       const x = cx + offset * PX, y = Y(start), h = Y(end) - y, w = .015 * PX;
@@ -201,10 +221,13 @@ function trim(ctx, design) {
   } else if (piping || contrast) {
     for (const r of PANELS) inPanel(ctx, r, (x, Y) => {
       for (const dir of [-1, 1]) {
-        ctx.strokeStyle = second; ctx.lineWidth = (contrast ? .058 : .012) * PX;
-        ctx.beginPath(); ctx.moveTo(x + dir * .205 * PX, Y(1.39));
-        ctx.bezierCurveTo(x + dir * .10 * PX, Y(1.14), x + dir * .185 * PX, Y(1.08), x + dir * .17 * PX, Y(.79));
+        const at = (out) => x + dir * out * PX;
+        ctx.strokeStyle = second; ctx.fillStyle = second; ctx.lineWidth = (contrast ? .058 : .012) * PX;
+        ctx.beginPath(); ctx.moveTo(at(.205), Y(1.39));
+        ctx.bezierCurveTo(at(.10), Y(1.14), at(.185), Y(1.08), at(.17), Y(.79));
         ctx.stroke();
+        // Contraste : le panneau est plein jusqu'à la couture de côté, quelle que soit la largeur du vêtement.
+        if (contrast) { ctx.lineTo(at(.17), Y(TORSO_LOW)); ctx.lineTo(at(.34), Y(TORSO_LOW)); ctx.lineTo(at(.34), Y(1.39)); ctx.closePath(); ctx.fill(); }
       }
     });
   }
@@ -275,15 +298,20 @@ function grain(ctx, design) {
 
 /** Peint le patron à plat. `collarLine` : bord du col sur le patron (chemise seulement). */
 export function paintBase(canvas, design, collarLine = []) {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d'), model = modelOf(design.type);
+  // Le tissu d'une tenue importée est déjà peint : c'est son dessin.
+  if (model.feuille) { ctx.drawImage(sheetFor(model, design), 0, 0, SIZE, SIZE); grain(ctx, design); return canvas; }
   ctx.fillStyle = design.corps;
   ctx.fillRect(0, 0, SIZE, SIZE);
+  if (model.layer) { if (model.lapel) shadeVeste(ctx, model); grain(ctx, design); return canvas; }
   ctx.fillStyle = design.second;
-  PATTERNS[design.motif]?.paint(ctx, design.type === 'chemise');
-  const top = toPx(torsoUV(0, 0, 0.745))[1];
-  ctx.fillStyle = design.manches;
-  ctx.fillRect(0, top, SIZE, SIZE - top);
-  trim(ctx, design);
+  PATTERNS[design.motif]?.paint(ctx, sheetOf(design.type), design.type === 'chemise');
+  if (sleevesOf(design.type).length) {
+    const top = toPx(torsoUV(0, 0, TORSO_LOW))[1];
+    ctx.fillStyle = design.manches;
+    ctx.fillRect(0, top, SIZE, SIZE - top);
+  }
+  if (isWhole(design.type)) trimDress(ctx, design); else if (isMoulded(design.type)) trimBustier(ctx, design); else trim(ctx, design);
   grain(ctx, design);
   if (design.type === 'maillot') {
     paintLettering(ctx, design);
@@ -314,17 +342,21 @@ export function patternEdges({ simIndex, index, uv, simTris }) {
   return { seams, hems };
 }
 
+// Relief des bords et des coutures, en couches : largeur en centimètres, niveau de gris (110 : à plat).
+const STITCHES = { hems: [[4.6, 150], [4.1, 100], [3.8, 150], [3.5, 100], [3.2, 150]], seams: [[2.0, 140], [1.6, 95], [1.35, 140], [0.5, 60]] };
+// Couture à la main : ni surpiqûre ni ourlet visible, une simple ligne fermée au fer.
+const COUTURE = { hems: [[1.1, 122], [0.5, 116]], seams: [[0.9, 122], [0.4, 74]] };
 function paintHeight(type, { seams, hems }) {
-  const canvas = canvasOf(SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const line = (path, cm, level) => { ctx.lineWidth = (cm / 100) * PX; ctx.strokeStyle = `rgb(${level},${level},${level})`; ctx.stroke(path); };
+  const canvas = canvasOf(SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true }), { px } = sheetOf(type), sewn = isWhole(type) || isMoulded(type) || isImported(type) || modelOf(type).lapel ? COUTURE : STITCHES;
+  const line = (path, cm, level) => { ctx.lineWidth = (cm / 100) * px; ctx.strokeStyle = `rgb(${level},${level},${level})`; ctx.stroke(path); };
   ctx.fillStyle = 'rgb(110,110,110)';
   ctx.fillRect(0, 0, SIZE, SIZE);
   ctx.lineCap = ctx.lineJoin = 'round';
-  [[4.6, 150], [4.1, 100], [3.8, 150], [3.5, 100], [3.2, 150]].forEach(([w, l]) => line(hems, w, l));
-  [[2.0, 140], [1.6, 95], [1.35, 140], [0.5, 60]].forEach(([w, l]) => line(seams, w, l));
+  sewn.hems.forEach(([w, l]) => line(hems, w, l));
+  sewn.seams.forEach(([w, l]) => line(seams, w, l));
   // Légers plis de couture (fronçage naturel le long des poignets, empiècement dos et patte).
-  for (const r of [REGION.sleeveL, REGION.sleeveR]) {
-    const y = toPx(sleeveUV(r, MODELS[type].cuff, 0))[1];
+  for (const r of hemsOf(type)) {
+    const y = hemLine(r, type);
     const x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
     ctx.fillStyle = 'rgb(75,75,75)';
     ctx.fillRect(x, y - 4, w, 5);
@@ -343,7 +375,7 @@ function paintHeight(type, { seams, hems }) {
       }
     }
   }
-  if (MODELS[type].buttons) {
+  if (modelOf(type).buttons) {
     const { offset, top, end } = placket(type);
     const x = (v) => toPx(torsoUV(REGION.front, v + offset, 1))[0], y0 = toPx(torsoUV(REGION.front, 0, top))[1], y1 = toPx(torsoUV(REGION.front, 0, end))[1];
     const strip = (half, level) => { ctx.fillStyle = `rgb(${level},${level},${level})`; ctx.fillRect(x(-half), y0, x(half) - x(-half), y1 - y0); };
@@ -366,6 +398,7 @@ function paintHeight(type, { seams, hems }) {
       }
     });
   }
+  if (modelOf(type).lapel) carveVeste(ctx, modelOf(type));
   return ctx.getImageData(0, 0, SIZE, SIZE).data;
 }
 
@@ -390,125 +423,43 @@ const texture = (canvas, colorSpace) => Object.assign(new CanvasTexture(canvas),
 export const seamNormals = (type, edges) => texture(toCanvas(heightToNormal(paintHeight(type, edges), SIZE, 2.2), SIZE), NoColorSpace);
 export const baseTexture = () => texture(canvasOf(SIZE), SRGBColorSpace);
 
-// Sept armures textiles procédurales (256×256) :
-// R,G = normale tangentielle · B = hauteur/creux du fil (occlusion micro) · A = variation de rugosité.
+// Armures tissées fil à fil dans Blender (tools/couture/tissus.py), une tuile chacune :
+// R,G = normale tangentielle · B = ombre au creux des fils · A = variation de rugosité, déduite de l'ombre.
+const WEAVE_SIDE = 256;
+let tiles = {};
 const weaveCache = new Map();
-const fract = (v) => v - Math.floor(v);
-const hash1 = (i) => fract(Math.sin(i * 127.1 + 311.7) * 43758.5453);
 
-function sampleWeave(name, fx, fy) {
-  if (name === 'lin') {
-    const nx = 14, ny = 14, u = fx * nx, v = fy * ny;
-    const ix = Math.floor(u), iy = Math.floor(v), fu = fract(u), fv = fract(v);
-    const slubU = 0.72 + 0.52 * hash1(ix * 13 + 7);
-    const slubV = 0.72 + 0.52 * hash1(iy * 29 + 19);
-    const warp = Math.pow(Math.sin(Math.PI * fu), 0.75) * slubU;
-    const weft = Math.pow(Math.sin(Math.PI * fv), 0.75) * slubV;
-    const over = (ix + iy) % 2 === 0;
-    const crinkle = 0.08 * Math.sin(2 * Math.PI * (fx * 2 + fy * 3)) * Math.cos(2 * Math.PI * (fx * 3 - fy * 2));
-    const h = Math.max(0, Math.min(1, (over ? 0.68 * warp + 0.22 * weft : 0.68 * weft + 0.22 * warp) + crinkle));
-    const r = 0.55 - 0.14 * h;
-    return [h, r];
-  }
-  if (name === 'satin') {
-    // Satin 5 fils : longs flottés chaîne soyeux, points de liage fins en diagonale.
-    const nx = 20, ny = 20, u = fx * nx, v = fy * ny;
-    const ix = Math.floor(u), iy = Math.floor(v), fu = fract(u), fv = fract(v);
-    const tie = (ix + 2 * iy) % 5 === 0;
-    const warp = Math.pow(Math.sin(Math.PI * fu), 0.6);
-    const weft = Math.pow(Math.sin(Math.PI * fv), 0.75);
-    const h = tie ? 0.36 + 0.34 * weft : 0.62 + 0.34 * warp;
-    const r = tie ? 0.68 : 0.34 + 0.12 * (1 - warp);
-    return [h, r];
-  }
-  if (name === 'jersey') {
-    // Maille jersey fine : colonnes très fines de petits V entrelacés (sans effet côtelé).
-    const nx = 18, ny = 22, u = fx * nx, v = fy * ny;
-    const fu = fract(u), fv = fract(v);
-    const leg = Math.abs(fu - 0.5) * 2;
-    const chevron = Math.sin(2 * Math.PI * (fv + leg * 0.45));
-    const wale = 0.42 + 0.58 * Math.pow(Math.sin(Math.PI * fu), 0.72);
-    const h = Math.max(0, Math.min(1, 0.34 + 0.38 * wale * (0.68 + 0.32 * chevron) + 0.10 * Math.sin(Math.PI * leg)));
-    const r = 0.56 - 0.14 * h;
-    return [h, r];
-  }
-  if (name === 'pique') {
-    // Piqué nid d'abeille / losanges en quinconce.
-    const nx = 10, ny = 10, u = fx * nx, v = fy * ny;
-    const iy = Math.floor(v), uShift = fract(u + (iy % 2) * 0.5), fv = fract(v);
-    const dx = Math.abs(uShift - 0.5) * 2, dy = Math.abs(fv - 0.5) * 2;
-    const diamond = Math.min(1, dx + dy);
-    const pit = Math.pow(Math.max(0, 1 - diamond), 1.5);
-    const rib = 0.5 + 0.5 * Math.cos(Math.PI * (dx - dy));
-    const h = Math.max(0, Math.min(1, 0.78 - 0.68 * pit + 0.14 * rib * (1 - pit)));
-    const r = 0.38 + 0.40 * pit;
-    return [h, r];
-  }
-  if (name === 'mesh') {
-    // Mesh sportif ajouré : micro-alvéoles respirantes en quinconce.
-    const nx = 10, ny = 12, u = fx * nx, v = fy * ny;
-    const iy = Math.floor(v), uShift = fract(u + (iy % 2) * 0.5), fv = fract(v);
-    const d = Math.hypot((uShift - 0.5) * 1.9, (fv - 0.5) * 1.7);
-    const pore = Math.max(0, 1 - d * 1.45);
-    const poreSmooth = pore * pore * (3 - 2 * pore);
-    const rim = Math.exp(-(((d - 0.58) / 0.18) ** 2));
-    const h = Math.max(0, Math.min(1, 0.62 + 0.28 * rim - 0.58 * poreSmooth));
-    const r = 0.36 + 0.48 * poreSmooth - 0.10 * rim;
-    return [h, r];
-  }
-  if (name === 'serge') {
-    // Sergé 2/2 : côtes obliques nettes à 45°.
-    const nx = 16, ny = 16, u = fx * nx, v = fy * ny;
-    const diag = fract((u + v) * 0.25);
-    const rib = 0.5 + 0.5 * Math.sin(2 * Math.PI * diag);
-    const yarn = 0.5 + 0.5 * Math.sin(2 * Math.PI * u) * Math.sin(2 * Math.PI * v);
-    const h = Math.max(0, Math.min(1, 0.22 + 0.60 * Math.pow(rib, 0.85) + 0.16 * yarn));
-    const r = 0.58 - 0.22 * rib;
-    return [h, r];
-  }
-  // Popeline : armure toile serrée à fine côte transversale (chaîne dense, trame fine).
-  const nx = 16, ny = 28, u = fx * nx, v = fy * ny;
-  const ix = Math.floor(u), iy = Math.floor(v), fu = fract(u), fv = fract(v);
-  const warp = Math.pow(Math.sin(Math.PI * fu), 0.72);
-  const weft = Math.pow(Math.sin(Math.PI * fv), 0.72);
-  const h = (ix + iy) % 2 === 0 ? 0.32 + 0.64 * warp : 0.28 + 0.58 * weft;
-  const r = 0.56 - 0.16 * h;
-  return [h, r];
-}
+/** Donne les tuiles lues dans geometrie.bin. À appeler avant de créer un vêtement. @param {Record<string, { image: Uint8Array }>} woven */
+export function setWeaves(woven) { tiles = woven; weaveCache.clear(); }
 
+/** @param {string} name armure d'une fiche de `WEAVES` (tailoring.js) */
 export function weaveTexture(name = 'popeline') {
   if (weaveCache.has(name)) return weaveCache.get(name);
-  const size = 256;
-  const H = new Float32Array(size * size), R = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const [h, r] = sampleWeave(name, x / size, y / size);
-    H[y * size + x] = h;
-    R[y * size + x] = r;
+  const source = tiles[name]?.image;
+  if (!source) throw new Error(`Armure inconnue : ${name}`);
+  const data = new Uint8Array(WEAVE_SIDE * WEAVE_SIDE * 4);
+  for (let i = 0; i < WEAVE_SIDE * WEAVE_SIDE; i++) {
+    const shade = source[3 * i + 2];
+    data[4 * i] = source[3 * i]; data[4 * i + 1] = source[3 * i + 1]; data[4 * i + 2] = shade;
+    data[4 * i + 3] = Math.max(0, Math.min(255, 128 + (148 - shade) * 0.6)); // le dessus d'un fil est plus lisse que son creux
   }
-  const data = new Uint8Array(size * size * 4);
-  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
-  const strength = name === 'satin' ? 1.05 : name === 'pique' || name === 'mesh' ? 1.85 : 1.45;
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    // Gradient lissé type Sobel pour des normales propres à toutes les distances.
-    const dx = ((at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1)) - (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1))) * 0.25 * strength;
-    const dy = ((at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1))) * 0.25 * strength;
-    const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), o = (y * size + x) * 4;
-    data[o] = Math.round((dx * l * 0.5 + 0.5) * 255);
-    data[o + 1] = Math.round((dy * l * 0.5 + 0.5) * 255);
-    data[o + 2] = Math.round(H[y * size + x] * 255);
-    data[o + 3] = Math.round(Math.max(0, Math.min(1, R[y * size + x])) * 255);
-  }
-  const tex = new DataTexture(data, size, size, RGBAFormat);
-  tex.colorSpace = NoColorSpace;
-  tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.magFilter = LinearFilter;
-  tex.minFilter = LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = 8;
-  tex.premultiplyAlpha = false;
-  tex.needsUpdate = true;
+  const tex = Object.assign(new DataTexture(data, WEAVE_SIDE, WEAVE_SIDE, RGBAFormat), {
+    colorSpace: NoColorSpace, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter,
+    generateMipmaps: true, anisotropy: 8, premultiplyAlpha: false, needsUpdate: true,
+  });
   weaveCache.set(name, tex);
   return tex;
+}
+
+/** La même armure en vraie carte de normales, pour une matière standard : l'ombre du bleu laisse place à la profondeur. */
+export function weaveNormals(name) {
+  const { data } = weaveTexture(name).image, flat = data.slice();
+  for (let i = 0; i < flat.length; i += 4) {
+    const x = data[i] / 127.5 - 1, y = data[i + 1] / 127.5 - 1;
+    flat[i + 2] = Math.round((Math.sqrt(Math.max(0, 1 - x * x - y * y)) * 0.5 + 0.5) * 255); flat[i + 3] = 255;
+  }
+  // Un clone partage l'image de l'original : sans source à lui, il l'écraserait pour toutes les matières.
+  return Object.assign(weaveTexture(name).clone(), { source: new Source({ data: flat, width: WEAVE_SIDE, height: WEAVE_SIDE }), needsUpdate: true });
 }
 
 // Compatibilité : retourne la texture de trame par défaut du modèle.

@@ -1,0 +1,31 @@
+// Façonne dans Blender les outils de couture et la lumière de l'atelier : src/assets/accessoires.glb et src/assets/atelier.exr.
+// node scripts/outils.mjs [outils|lumiere] [dossier de vues de contrôle]      (BLENDER=chemin si Blender n'est pas à sa place habituelle)
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const HOME = 'C:/Program Files/Blender Foundation', MAC = '/Applications/Blender.app/Contents/MacOS/Blender';
+const FONT = resolve('src/assets/polices/playwrite-fr-trad-200.woff2');
+const JOBS = { outils: { script: 'fabrique', out: 'src/assets/accessoires.glb' }, lumiere: { script: 'lumiere', out: 'src/assets/atelier.exr' } };
+
+const installed = () => {
+  const versions = existsSync(HOME) ? readdirSync(HOME).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map((v) => `${HOME}/${v}/blender.exe`) : [];
+  return [...versions, MAC].find((path) => existsSync(path)) ?? 'blender';
+};
+
+function forge(name, sheet, work) {
+  const { script, out } = JOBS[name], made = join(work, out.split('/').at(-1));
+  const extra = name === 'outils' ? [work, FONT, ...(sheet ? [sheet] : [])] : sheet ? [join(sheet, 'lumiere.png')] : [];
+  const run = spawnSync(process.env.BLENDER ?? installed(), ['--background', '--factory-startup', '-noaudio', '--python-exit-code', '1', '--python', `tools/outils/${script}.py`, '--', made, ...extra], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (run.error) throw new Error(`Blender n’a pas démarré (${run.error.message}). Indiquer son chemin dans la variable BLENDER.`);
+  if (run.status !== 0 || !existsSync(made)) throw new Error(`Blender a échoué :\n${run.stdout}\n${run.stderr}`);
+  copyFileSync(made, out); // le fichier livré n'est remplacé qu'une fois le nouveau complet
+  console.log(run.stdout.split('\n').filter((line) => /^(outils|lumière) :/.test(line)).join('\n'));
+  console.log(`${out} : ${(statSync(out).size / 1e6).toFixed(2)} Mo`);
+}
+
+const args = process.argv.slice(2), asked = args.filter((a) => JOBS[a]), [folder] = args.filter((a) => !JOBS[a]);
+const sheet = folder && resolve(folder), work = mkdtempSync(join(tmpdir(), 'outils-'));
+if (sheet) mkdirSync(sheet, { recursive: true });
+try { for (const name of asked.length ? asked : Object.keys(JOBS)) forge(name, sheet, work); } finally { rmSync(work, { recursive: true, force: true }); }

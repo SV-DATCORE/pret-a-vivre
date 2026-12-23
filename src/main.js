@@ -1,13 +1,18 @@
-// Point d'entrée : relie l'état, le studio 3D, l'interface, le son et les téléchargements.
+// Point d'entrée : la visite de la maison d'abord, puis l'atelier, monté pendant que le visiteur regarde.
 import '@fontsource-variable/archivo';
 import '@fontsource/bagel-fat-one/latin-400.css';
 import '@fontsource/bagel-fat-one/latin-ext-400.css';
 import '@fontsource/graduate/latin-400.css';
 import '@fontsource/yellowtail/latin-400.css';
 import '@fontsource/yellowtail/latin-ext-400.css';
+import './assets/polices/polices.css';
 import './style.css';
+import './monde/monde.css';
+import { PARADE } from './collection.js';
 import { NAME } from './config.js';
+import { createRenderer } from './core/renderer.js';
 import { download as makeFile } from './export/index.js';
+import { createRender } from './rendu/index.js';
 import { checkFile, prepareLogo } from './logo/pipeline.js';
 import { createStore, INITIAL } from './state.js';
 import { createStudio } from './studio.js';
@@ -18,24 +23,89 @@ import { createLogoPanel } from './ui/panels/logo.js';
 import { createOutfitPanel } from './ui/panels/outfit.js';
 import { createShowPanel } from './ui/panels/show.js';
 import { bindPointer } from './ui/pointer.js';
+import { createProgramme } from './ui/programme.js';
 import { createShell, isMobile, STEPS } from './ui/shell.js';
 import { createSound } from './ui/sound.js';
 import { createSpoolPicker, createSpoolRenderer } from './ui/spools.js';
+import { createTheatre } from './ui/theatre.js';
 import { createWindowMode } from './ui/window-mode.js';
+import { wordsFor } from './ui/panels/vestiaire.js';
+import { sendLink } from './vestiaire/envoi.js';
+import { files } from './vestiaire/fichiers.js';
+import { createVestiaire } from './vestiaire/index.js';
+import { addressFor, codeIn } from './vestiaire/lien.js';
+import { createMemory } from './vestiaire/memoire.js';
+import { takePortrait } from './vestiaire/portrait.js';
+import { createView } from './vue/index.js';
 
-const FACES = ['400 40px "Bagel Fat One"', '400 40px Graduate', '400 40px Yellowtail', '800 40px "Archivo Variable"', '500 16px "Archivo Variable"'];
+const HOUSE = ['100 80px "Big Shoulders Display Variable"', '200 30px "Playwrite FR Trad"', '500 16px "Archivo Variable"'];
+const FACES = ['400 40px "Bagel Fat One"', '400 40px Graduate', '400 40px Yellowtail', '800 40px "Archivo Variable"'];
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml';
+const HOME = 'accueil', OVERTURE = 3600, PATIENCE = 1500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mobile = isMobile();
-const store = createStore({ ...INITIAL, window: mobile, sound: true }), sound = createSound(), known = (step) => STEPS.some((s) => s.id === step);
-const go = (step) => store.dispatch('set', { step });
+const store = createStore({ ...INITIAL, window: mobile, sound: true }), sound = createSound(), known = (step) => step === PARADE || STEPS.some((s) => s.id === step);
+const vestiaire = createVestiaire({ store, memory: createMemory(), prepare: prepareLogo, files, photo: () => takePortrait(house.studio), warn: (message) => shell.notify(message), report: (e) => console.warn('Vestiaire :', e) });
+const share = { address: async (id) => addressFor(await vestiaire.link(id), location), send: (url) => sendLink(url, { phone: isMobile() }) };
 const picker = Object.assign(document.createElement('input'), { type: 'file', accept: ACCEPT });
-const shell = createShell({ store, go, pickFile: () => picker.click() });
+const shell = createShell({ store, go: (step) => go(step) });
+// D'où l'on est entré au grand défilé : on y revient en le quittant. De la visite, on arrive devant le portant.
+let foyer = 'exemples';
+const programme = createProgramme({
+  root: document.getElementById('atelier'), onJump: (index) => house.studio?.goToPassage(index), onQuit: () => go(foyer),
+  onTry: (id) => { store.dispatch('applyExample', id); go('tenue'); },
+});
+const atHome = () => store.get().step === HOME, loadFaces = (faces) => Promise.all(faces.map((f) => document.fonts.load(f, 'Prêt à vivre 0123')));
 // Pendant la fabrication d'un fichier, la scène est prêtée : rien ne doit changer l'état.
 const filming = () => shell.dialog.open;
-const addressOf = (step) => (step === 'accueil' ? location.pathname + location.search : `#${step}`);
+// Pendant qu'on taille un dessin, la scène attend derrière la table.
+const busy = () => filming() || Boolean(house.table?.opened);
+const addressOf = (step) => (step === HOME ? location.pathname + location.search : `#${step}`);
+const once = (make) => { let made = null; return () => (made ??= make().catch((e) => { made = null; throw e; })); };
+
+const panels = {}, house = { entrance: null, studio: null, table: null, building: false, urgent: false };
+const renderer = openRenderer(), theatre = renderer && createTheatre({ renderer, home: atHome });
+let turns = 0, target = HOME, drawSpools = () => {};
+const loop = theatre && createFrameLoop({
+  studio: theatre, insets: () => shell.insets(store.get().step), pickers: () => panels[store.get().step]?.spools ?? [], drawSpools: (p) => drawSpools(p), steady: () => !house.building && house.view?.mode !== 'rendu',
+});
+
+function openRenderer() { try { return createRenderer(shell.canvas); } catch (e) { console.error(e); return null; } }
+
+// Entre deux étapes du montage, on laisse une image passer ; on attend même que la caméra soit posée, sauf si l'atelier est demandé.
+const breathe = async () => { do { await new Promise((r) => setTimeout(r, house.urgent ? 0 : 34)); } while (!house.urgent && atHome() && house.entrance && !house.entrance.still); };
+
+const openEntrance = once(async () => {
+  const { createEntrance } = await import('./monde/entree.js');
+  const entrance = await createEntrance({ renderer, canvas: shell.canvas, root: document.getElementById(HOME), name: NAME, small: mobile, calm, active: () => atHome() && !filming(), play: sound.play });
+  theatre.setEntrance(entrance); house.entrance = entrance;
+});
+const openStudio = once(async () => {
+  house.building = true;
+  try { await loadFaces(FACES); await mountStudio(); } finally { house.building = false; }
+});
+
+/** Change d'étape. Le rideau tombe si la scène demandée n'est pas encore prête ; un éclair relie la visite et l'atelier. */
+async function go(step) {
+  if (step === target) { if (step === HOME && atHome()) house.entrance?.voyage.go(0); return; }
+  // Revenir à l'étape affichée annule le trajet en cours, comme n'importe quelle nouvelle demande.
+  target = step;
+  const turn = ++turns, home = step === HOME, crossing = home !== atHome();
+  try {
+    if (!(home ? house.entrance : house.studio)) shell.close();
+    if (!home) house.urgent = true;
+    await (home ? openEntrance() : openStudio());
+    if (turn !== turns) return;
+    if (crossing && !calm) await shell.veil(true);
+    if (turn !== turns) return;
+    store.dispatch('set', { step });
+    if (home) { house.entrance.voyage.go(0); house.entrance.wake(); } else if (crossing && mobile) house.windowMode.startCamera().catch(() => { /* sans caméra, l'inclinaison suffit */ });
+    shell.open(); shell.veil(false);
+  } catch (e) { if (turn === turns) { target = store.get().step; fail(e); } }
+}
 
 // Logo importé : vérifié et préparé d'abord, montré ensuite.
-let current = null, imports = 0;
+// Leur adresse vit autant que la page : « Annuler » peut ramener un logo d'il y a dix essais.
+let imports = 0;
 async function useFile(file) {
   if (!file || filming()) return;
   let blob = null, src = null;
@@ -52,42 +122,76 @@ async function useFile(file) {
   // Un fichier plus récent a été choisi entre-temps, ou un tournage a commencé.
   if (mine !== imports || filming()) { URL.revokeObjectURL(src); return; }
   store.dispatch('set', { logo: logo() });
-  if (current) URL.revokeObjectURL(current);
-  current = src;
   go('logo');
+}
+
+// Table de coupe : chargée à la première demande, comme les toiles qu'elle retaille.
+const openTable = once(async () => {
+  const { createTable } = await import('./dessin/table.js');
+  house.table = createTable({
+    host: document.body, studio: house.studio, small: mobile, onOpen: () => loop.pause(), onClose: () => loop.resume(),
+    onWorn: () => { store.dispatch('set', { tab: 'couleurs' }); house.studio.rig.to('tenue'); shell.notify('Votre dessin est sur le mannequin. Changez ses couleurs, sa matière et sa griffe.'); },
+  });
+});
+/** Ouvre la table de coupe dans l'atelier, avec le dessin s'il est déjà choisi. */
+async function draw(file = null) {
+  if (busy()) return;
+  try {
+    await go('tenue');
+    if (!house.studio || store.get().step !== 'tenue') return;
+    await openTable(); house.table.open(file);
+  } catch (e) { console.error(e); shell.notify('La table de coupe n’a pas pu s’ouvrir. Vérifiez votre connexion, puis réessayez.'); }
+}
+// À l'étape Griffe, une image déposée est une griffe. Ailleurs, on demande.
+const askUse = once(async () => (await import('./dessin/choix.js')).createChoice(document.body));
+async function drop(file) {
+  if (!file || filming()) return;
+  if (house.table?.opened) { house.table.open(file); return; }
+  if (store.get().step === 'logo') { useFile(file); return; }
+  const use = await askUse().then((ask) => ask(file)).catch((e) => { console.error(e); return null; });
+  if (use === 'tenue') draw(file); else if (use === 'griffe') useFile(file);
+}
+
+// Une création reçue par un lien se porte aussitôt, et s'avance sur la piste.
+async function receive(code) {
+  history.replaceState(null, '', addressOf(store.get().step));
+  try {
+    const undoable = Boolean(house.studio), fate = await vestiaire.receive(code);
+    store.dispatch('set', { animation: calm ? 'poser' : 'defiler' });
+    await go('defile');
+    shell.notify(`Voici la création qu’on vous envoie. Elle est à vous : changez ce que vous voulez. ${wordsFor(fate, undoable)}`.trim());
+    return true;
+  } catch (e) { shell.notify(e.message); return false; }
+}
+// La création de la dernière visite est déjà sur le mannequin : on le dit une fois, en entrant dans l'atelier.
+function welcome() {
+  const leave = store.subscribe((s) => { if (s.step === HOME) return; leave(); if (s.step !== PARADE) shell.notify('Votre création est restée comme vous l’aviez laissée.'); });
 }
 
 function bindFiles() {
   picker.addEventListener('change', () => { const [file] = picker.files; useFile(file).finally(() => { picker.value = ''; }); });
   addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('depot'); });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('depot'); });
-  addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('depot'); useFile(e.dataTransfer.files[0]); });
+  addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('depot'); drop(e.dataTransfer.files[0]); });
+  document.querySelectorAll('[data-dessin]').forEach((b) => b.addEventListener('click', () => draw()));
 }
 
 // Chaque étape a son adresse : les boutons Précédent et Suivant du navigateur fonctionnent.
 function bindHistory() {
   store.subscribe((s, b) => {
-    if (s.step !== b.step && (location.hash.slice(1) || 'accueil') !== s.step) history.pushState(null, '', addressOf(s.step));
+    if (s.step !== b.step && (location.hash.slice(1) || HOME) !== s.step) history.pushState(null, '', addressOf(s.step));
   });
-  addEventListener('popstate', () => { if (filming()) { history.pushState(null, '', addressOf(store.get().step)); return; } const step = location.hash.slice(1); go(known(step) ? step : 'accueil'); });
+  addEventListener('popstate', () => { house.table?.close(); if (filming()) { history.pushState(null, '', addressOf(store.get().step)); return; } const step = location.hash.slice(1), code = codeIn(location.hash); if (code !== null) { receive(code); return; } go(known(step) ? step : HOME); });
 }
 
-// Le nom de la maison se brode pendant que le visiteur lit l'accueil.
-async function playIntro(studio) {
-  const art = await prepareLogo({ kind: 'texte', text: NAME.replace(/-(?=[^-]*$)/, '-\n'), font: 'Bagel Fat One', color: '#2f57c9' });
-  if (store.get().step !== 'accueil') return;
-  studio.hoop.setLogo(art, 'broderie');
-  if (!calm) await studio.hoop.play('broderie');
-}
-
-function createDownloader(studio, loop) {
+function createDownloader(studio, onStart) {
   const film = createFilm(shell.dialog);
-  return async ({ format, look = null, title = NAME }) => {
+  return async ({ format, look = null, title = NAME, options }) => {
     if (loop.paused) return;
-    loop.pause();
+    loop.pause(); onStart();
     const signal = film.open(format);
     try {
-      const { name } = await makeFile({ studio, store, format, look, title, signal, recorder: (clock) => sound.record(clock), onProgress: film.progress });
+      const { name } = await makeFile({ studio, store, format, look, title, options, signal, recorder: (clock) => sound.record(clock), onProgress: film.progress });
       sound.play('fin'); shell.notify(`Fichier enregistré : ${name}`);
     } catch (e) {
       if (e.name !== 'AbortError') shell.notify(e.message || 'Le fichier n’a pas pu être fabriqué. Réessayez.');
@@ -97,13 +201,35 @@ function createDownloader(studio, loop) {
 
 // Si le bouton actif vient de disparaître, le clavier et le lecteur d'écran repartent du titre.
 function keepFocus(held) {
-  if (held === document.body || (held.isConnected && !held.closest('[hidden]'))) return;
-  const title = document.querySelector(shell.panel.hidden ? '#accueil:not([hidden]) h1' : '#panneau h2');
+  if (held === document.body || (held.isConnected && !held.closest('[inert]') && held.checkVisibility({ visibilityProperty: true }))) return;
+  const title = document.querySelector(shell.panel.hidden ? ':is(#accueil, #programme):not([hidden]) :is(h1, .affiche h2)' : '#panneau h2');
   (title ?? shell.canvas).focus({ preventScroll: true });
 }
 
-function connect({ studio, loop, panels, windowMode }) {
-  const syncWindow = () => { shell.update(store.get(), windowMode.camera); panels.defile?.update(store.get()); };
+// L'atelier : scène, panneaux et réglages, reliés à l'état une fois montés.
+async function mountStudio() {
+  const hooks = { progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), passage: (p) => { programme.update(p); shell.update(shown(store.get()), windowMode.camera); }, dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
+  const studio = await createStudio({ canvas: shell.canvas, renderer, store, calm, pause: breathe, emit: (name, value) => hooks[name]?.(value) });
+  const windowMode = createWindowMode({
+    rig: studio.rig, canvas: shell.canvas, onChange: () => syncWindow(),
+    onLost: () => { syncWindow(); shell.notify(isMobile() ? 'La caméra s’est arrêtée. L’effet fenêtre continue avec l’inclinaison.' : 'La caméra s’est arrêtée. L’effet fenêtre continue avec la souris.'); },
+  });
+  // Pendant le grand défilé, la couleur de l'interface suit la salle du passage.
+  const shown = (state) => ({ ...state, set: studio.decor });
+  const syncWindow = () => { shell.update(shown(store.get()), windowMode.camera); panels.defile?.update(store.get()); };
+  const context = { store, studio, go: (step, rail) => { if (rail) panels.exemples.open(rail); return go(step); }, vestiaire, share, windowMode, download: createDownloader(studio, () => render.pause()), notify: shell.notify, pickFile: () => picker.click(), draw, spoolPicker: createSpoolPicker };
+  await breathe();
+  Object.assign(panels, { logo: createLogoPanel(context), tenue: createOutfitPanel(context), defile: createShowPanel(context), exemples: createExamplesPanel(context) });
+  drawSpools = createSpoolRenderer(studio);
+  const render = createRender({ studio, store, host: document.body, notify: shell.notify, onSave: (options) => context.download({ format: 'rendu', options }) });
+  const view = createView({ studio, store, canvas: shell.canvas, host: document.body, busy, render });
+  connect({ studio, windowMode, syncWindow, view, shown });
+  theatre.setStudio({ rig: studio.rig, resize: studio.resize, advance: view.advance, render: view.render });
+  Object.assign(house, { studio, windowMode, view });
+  if (import.meta.env.DEV) Object.assign(window, { studio, windowMode, view, rendu: render });
+}
+
+function connect({ studio, windowMode, syncWindow, view, shown }) {
   shell.bind({
     onLayout: () => loop.measure(),
     onCamera: async (btn) => {
@@ -116,46 +242,58 @@ function connect({ studio, loop, panels, windowMode }) {
     },
   });
   const show = (state, before) => {
-    const held = document.activeElement ?? document.body, moved = state.step !== before?.step;
-    shell.update(state, windowMode.camera);
-    if (state.window !== Boolean(before?.window)) { if (state.window) windowMode.start(); else windowMode.stop(); }
+    const held = document.activeElement ?? document.body, moved = state.step !== before?.step, away = state.step === HOME;
+    if (moved) { if (state.step === PARADE) foyer = !before || before.step === HOME ? 'exemples' : before.step; programme.show(state.step === PARADE); }
+    shell.update(shown(state), windowMode.camera);
+    // L'effet fenêtre ne concerne que l'atelier.
+    const windowed = state.window && !away, was = Boolean(before?.window) && before.step !== HOME;
+    if (windowed !== was) { if (windowed) windowMode.start(); else windowMode.stop(); }
     // Sur grand écran, le bouton de la caméra n'existe que sur le défilé : elle s'éteint avec lui.
-    if (moved && before?.step === 'defile' && !isMobile()) windowMode.stopCamera();
+    if (moved && (away || (before?.step === 'defile' && !isMobile()))) windowMode.stopCamera();
     shell.showPanel(panels[state.step], moved);
     Object.values(panels).forEach((p) => p.update(state, before));
     if (moved) { loop.measure(); if (before) keepFocus(held); }
-    if (state.sound !== before?.sound) sound.setOn(state.sound);
   };
   store.subscribe(show); show(store.get());
-  bindPointer({ canvas: shell.canvas, studio, store, onExample: (id) => panels.exemples.select(id), onPlace: panels.tenue.place });
+  bindPointer({ canvas: shell.canvas, studio, store, view, onExample: (id) => panels.exemples.select(id), onPlace: panels.tenue.place });
+}
+
+// Son, fichiers et adresses servent dès l'accueil, avant que l'atelier soit monté.
+function bindHouse() {
   bindHistory(); bindFiles();
-  if (store.get().sound && navigator.userActivation?.hasBeenActive) sound.wake();
+  store.subscribe((s, b) => { if (!house.studio) shell.update(s); if (s.sound !== b.sound) sound.setOn(s.sound); });
+  shell.update(store.get());
+  addEventListener('pagehide', vestiaire.flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) vestiaire.flush(); });
+  if (navigator.userActivation?.hasBeenActive) sound.wake();
   ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((type) => addEventListener(type, () => sound.wake(), { capture: true }));
   document.addEventListener('click', (e) => { if (e.target.closest('button, label')) sound.play('clic'); });
 }
 
+const fail = (e) => { console.error(e); shell.fail(/webgl/i.test(e.message)
+  ? 'La 3D est désactivée sur ce navigateur. Activez l’accélération matérielle ou essayez un autre navigateur.'
+  : `L’atelier n’a pas pu ouvrir. Rechargez la page. (${e.message})`); };
+
 async function start() {
-  await Promise.all(FACES.map((f) => document.fonts.load(f, 'Prêt à vivre 0123')));
-  const panels = {};
-  const hooks = { progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
-  const studio = await createStudio({ canvas: shell.canvas, store, calm, emit: (name, value) => hooks[name]?.(value) });
-  const syncCamera = () => { shell.update(store.get(), windowMode.camera); panels.defile?.update(store.get()); };
-  const windowMode = createWindowMode({
-    rig: studio.rig, canvas: shell.canvas, onChange: syncCamera,
-    onLost: () => { syncCamera(); shell.notify(isMobile() ? 'La caméra s’est arrêtée. L’effet fenêtre continue avec l’inclinaison.' : 'La caméra s’est arrêtée. L’effet fenêtre continue avec la souris.'); },
-  });
-  const loop = createFrameLoop({ studio, insets: () => shell.insets(store.get().step), pickers: () => panels[store.get().step]?.spools ?? [], drawSpools: createSpoolRenderer(studio) });
-  const context = { store, studio, go, windowMode, download: createDownloader(studio, loop), notify: shell.notify, pickFile: () => picker.click(), spoolPicker: createSpoolPicker };
-  Object.assign(panels, { logo: createLogoPanel(context), tenue: createOutfitPanel(context), defile: createShowPanel(context), exemples: createExamplesPanel(context) });
-  connect({ studio, loop, panels, windowMode });
-  loop.measure(); loop.resume(); shell.open();
-  if (mobile) windowMode.startCamera().catch(() => {});
-  const asked = location.hash.slice(1);
-  if (known(asked)) go(asked); else playIntro(studio).catch((e) => shell.notify(e.message));
-  if (import.meta.env.DEV) Object.assign(window, { studio, store, loop, makeFile, sound, windowMode });
+  if (!renderer) throw new Error('WebGL indisponible');
+  const asked = location.hash.slice(1), code = codeIn(location.hash);
+  bindHouse();
+  // Une mémoire qui ne répond pas ne doit retenir personne à la porte.
+  const awake = vestiaire.wake(), back = Promise.race([awake, new Promise((r) => setTimeout(r, PATIENCE, false))]);
+  await loadFaces(HOUSE);
+  const returning = await back;
+  loop.resume();
+  if (returning && code === null) welcome();
+  if (import.meta.env.DEV) Object.assign(window, { store, loop, makeFile, sound, house, vestiaire });
+  if (code !== null && await receive(code)) { /* la création reçue ouvre l'atelier */ }
+  else if (known(asked)) await go(asked);
+  else {
+    await openEntrance();
+    shell.open(); house.entrance.wake();
+    // Le nom d'abord ; l'atelier se monte ensuite, en coulisses.
+    setTimeout(() => openStudio().catch((e) => console.error(e)), calm ? 0 : OVERTURE);
+  }
   document.body.dataset.ready = 'true';
 }
 
-start().catch((e) => shell.fail(/webgl/i.test(e.message)
-  ? 'La 3D est désactivée sur ce navigateur. Activez l’accélération matérielle ou essayez un autre navigateur.'
-  : `L’atelier n’a pas pu ouvrir. Rechargez la page. (${e.message})`));
+start().catch(fail);

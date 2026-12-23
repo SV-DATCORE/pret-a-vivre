@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { contrast, distance, hexToRgb, rgbToHex, shade } from '../src/core/color.js';
 import { loadGeometry, parseGeometry } from '../src/core/geometry.js';
-import { centroid, clamp, column, compact, cone, ellipsoid, gradient, keep, profile, relax, roundBox, smax, smin, smoothstep, splitMesh, surfaceNets, weld } from '../src/core/sdf.js';
+import { clamp, column, cone, ellipsoid, profile, smax, smin, smoothstep } from '../src/core/sdf.js';
 import { createTimeline, damp, easing } from '../src/core/tween.js';
 
 describe('couleurs', () => {
@@ -25,7 +25,6 @@ describe('couleurs', () => {
 });
 
 describe('volumes', () => {
-  const ball = (p) => Math.hypot(...p) - 0.1;
   it('mélange et borne les distances', () => {
     expect(smin(1, 5, 0.1)).toBeCloseTo(1);
     expect(smin(1, 1, 0.4)).toBeLessThan(1);
@@ -34,7 +33,7 @@ describe('volumes', () => {
     expect(smoothstep(1, 0, 0.25)).toBeCloseTo(smoothstep(0, 1, 0.75));
   });
   it('sait dire si un point est dedans ou dehors', () => {
-    for (const f of [(p) => ellipsoid(p, [0, 0, 0], [1, 2, 1]), (p) => cone(p, [0, -1, 0], [0, 1, 0], 0.5, 0.3), (p) => roundBox(p, [0, 0, 0], [1, 1, 1], 0.1)]) {
+    for (const f of [(p) => ellipsoid(p, [0, 0, 0], [1, 2, 1]), (p) => cone(p, [0, -1, 0], [0, 1, 0], 0.5, 0.3)]) {
       expect(f([0.05, 0, 0])).toBeLessThan(0);
       expect(f([4, 0, 0])).toBeGreaterThan(0);
     }
@@ -45,23 +44,6 @@ describe('volumes', () => {
     expect(p(2)[0]).toBeCloseTo(3);
     expect(col([0, 0.5, 0])).toBeLessThan(0);
     expect(col([9, 0.5, 0])).toBeGreaterThan(0);
-  });
-  it('maille une sphère fermée, proche de son rayon', () => {
-    const mesh = relax(surfaceNets(ball, [-0.15, -0.15, -0.15], [0.15, 0.15, 0.15], 0.02), ball, 2), edges = new Map();
-    mesh.verts.forEach((v) => expect(Math.abs(ball(v))).toBeLessThan(0.004));
-    mesh.tris.forEach((t) => t.forEach((a, i) => { const b = t[(i + 1) % 3], k = a < b ? `${a}_${b}` : `${b}_${a}`; edges.set(k, (edges.get(k) ?? 0) + 1); }));
-    expect([...edges.values()].every((n) => n === 2)).toBe(true);
-    const { dir, len } = gradient(ball, [0.1, 0, 0]);
-    expect(dir[0]).toBeCloseTo(1, 3); expect(len).toBeCloseTo(1, 3);
-  });
-  it('coupe, trie et soude un maillage sans point orphelin', () => {
-    const mesh = surfaceNets(ball, [-0.15, -0.15, -0.15], [0.15, 0.15, 0.15], 0.02), cut = splitMesh(mesh, (p) => p[1] - 0.013);
-    const top = keep(cut, (c) => c[1] > 0.013);
-    expect(top.tris.length).toBeGreaterThan(0);
-    expect(Math.min(...top.verts.map((v) => v[1]))).toBeGreaterThan(0.009);
-    expect(centroid(top.verts, top.tris[0])).toHaveLength(3);
-    const tidy = compact(weld(top, 0.004));
-    expect(new Set(tidy.tris.flat()).size).toBe(tidy.verts.length);
   });
 });
 

@@ -1,10 +1,11 @@
 // Gestes sur la scène : tourner autour, zoomer, accélérer l'aiguille, placer un logo, choisir un cintre.
 const TAP = 7;
 
-export function bindPointer({ canvas, studio, store, onExample, onPlace }) {
+export function bindPointer({ canvas, studio, store, view, onExample, onPlace }) {
+  const { transform, history } = view;
   const points = new Map();
   let grab = null, start = null, pinch = 0;
-  const step = () => store.get().step, editing = () => step() === 'tenue' && store.get().tab === 'logo';
+  const step = () => store.get().step, away = () => step() === 'accueil', editing = () => step() === 'tenue' && store.get().tab === 'logo';
   const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const spread = () => { const [a, b] = [...points.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   const cursor = (name) => { canvas.style.cursor = name; };
@@ -23,17 +24,24 @@ export function bindPointer({ canvas, studio, store, onExample, onPlace }) {
     if (!grab) store.dispatch('selectLogo', null);
   };
 
+  // À l'accueil, la visite a ses propres gestes (monde/gestes.js).
   canvas.addEventListener('pointerdown', (e) => {
+    if (away()) return;
     const p = at(e);
+    // Une transformation est en cours : le clic la valide, le bouton droit y renonce. Au doigt, on glisse d'abord.
+    if (transform.live) { if (e.pointerType === 'touch') { transform.anchor(p); points.set(e.pointerId, p); canvas.setPointerCapture(e.pointerId); } else if (e.button === 2) transform.cancel(); else transform.confirm(); return; }
     points.set(e.pointerId, p); canvas.setPointerCapture(e.pointerId);
     if (points.size === 2) { pinch = spread(); grab = null; start = null; return; }
     start = { p, moved: 0 };
-    if (step() === 'logo' || step() === 'accueil') studio.setBoost(true);
-    if (editing() && !onPlace.armed) { grab = studio.pick.logo(...p, e.pointerType); if (grab) store.dispatch('selectLogo', grab.id); }
+    if (step() === 'logo') studio.setBoost(true);
+    if (editing() && !onPlace.armed) { grab = studio.pick.logo(...p, e.pointerType); if (grab) { store.dispatch('selectLogo', grab.id); history.hold(true); } }
     if (!grab) cursor('grabbing');
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (away()) return;
     const p = at(e), last = points.get(e.pointerId);
+    if (!transform.live) transform.track(p);
+    else { transform.move(p, { snap: e.ctrlKey || e.shiftKey }); return; }
     if (!last) { if (e.pointerType !== 'touch') hover(p); return; }
     points.set(e.pointerId, p);
     if (points.size === 2) { const now = spread(); studio.rig.zoom(now / pinch); pinch = now; return; }
@@ -43,12 +51,17 @@ export function bindPointer({ canvas, studio, store, onExample, onPlace }) {
   });
   const end = (e) => {
     points.delete(e.pointerId); studio.setBoost(false);
+    if (transform.live) return;
+    history.hold(false);
+    if (away()) { grab = null; start = null; return; }
     if (start && start.moved < TAP && e.type === 'pointerup') tap(start.p);
     grab = null; start = null; cursor('grab');
   };
+  canvas.addEventListener('contextmenu', (e) => { if (!away()) e.preventDefault(); });
   ['pointerup', 'pointercancel'].forEach((t) => canvas.addEventListener(t, end));
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); studio.rig.zoom(Math.exp(-e.deltaY * 0.0011)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { if (away()) return; e.preventDefault(); studio.rig.zoom(Math.exp(-e.deltaY * 0.0011)); }, { passive: false });
   canvas.addEventListener('keydown', (e) => {
+    if (away() || transform.live) return;
     const turn = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key];
     if (turn) { e.preventDefault(); studio.rig.turn(...turn); }
     if (e.key === '+' || e.key === '-') studio.rig.zoom(e.key === '+' ? 1.12 : 0.89);

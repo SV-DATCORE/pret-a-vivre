@@ -4,11 +4,11 @@ import { THREADS } from '../config.js';
 import { damp } from '../core/tween.js';
 import { h } from './dom.js';
 
-const COLS = 6, CLOTH = '#f6f3ec';
+const COLS = 6, ROWS = Math.ceil(THREADS.length / COLS), CLOTH = '#f6f3ec';
 let serial = 0;
 
 export function createSpoolRenderer({ renderer, props, scene: stage }) {
-  const scene = new Scene(), camera = new OrthographicCamera(0, COLS, 0, -2, -5, 5), clear = new Color();
+  const scene = new Scene(), camera = new OrthographicCamera(0, COLS, 0, -ROWS, -5, 5), clear = new Color();
   const key = new DirectionalLight('#ffffff', 2.1);
   key.position.set(-2, 3, 4);
   scene.add(key, new AmbientLight('#ffffff', 0.35));
@@ -46,7 +46,7 @@ export function createSpoolPicker({ legend, onPick }) {
   const say = () => { caption.textContent = THREADS[hovered]?.label ?? THREADS.find((t) => t.id === chosen)?.label ?? ''; };
   const inputs = THREADS.map((t, i) => h('input', { type: 'radio', name, value: t.id, 'aria-label': t.label, onChange: () => { hover(i); onPick(t.id); } }));
   const cells = inputs.map((input, i) => h('label', { class: 'bobine', title: THREADS[i].label, onPointerenter: () => hover(i), onPointerleave: () => hover(null) }, input));
-  const root = h('fieldset', { class: 'bobines' }, h('legend', {}, h('span', { class: 'titre-fil' }, legend), caption), h('div', { class: 'etagere' }, canvas, cells));
+  const root = h('fieldset', { class: 'bobines' }, h('legend', {}, h('span', { class: 'titre-fil' }, legend), caption), h('div', { class: 'etagere', style: { 'aspect-ratio': `${COLS} / ${ROWS}` } }, canvas, cells));
   return {
     root, canvas, get states() { return states; },
     set(id) { if (id === chosen) return; chosen = id; inputs.forEach((x) => { x.checked = x.value === id; }); const i = THREADS.findIndex((t) => t.id === id); states = states.map((s, k) => (k === i ? { ...s, speed: 9 } : s)); say(); },

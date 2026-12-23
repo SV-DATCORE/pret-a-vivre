@@ -1,0 +1,248 @@
+# Plan de l'atelier haute couture
+
+Une personne importe un dessin ou la photo d'une tenue. L'atelier en tire un patron, le coud sous ses yeux et l'habille sur un mannequin de vitrine sans visage. Elle ajuste ensuite la tenue à la main, la fait défiler et repart avec ses fichiers.
+
+État au 23 décembre 2026 : étapes 0, 1, 3 et 4 faites, étape 2 commencée avec une première robe. Les vêtements, la ceinture et les chaussures sont maintenant fabriqués dans Blender, d'après les mesures du [rapport sur les vêtements réels](Vêtements%20réels%20sur%20mannequins.md).
+
+## Ce que l'atelier sait déjà faire, et ce qui manque
+
+| Sujet | Aujourd'hui | Ce qu'il faut |
+|---|---|---|
+| Vêtements | 5 hauts, un pantalon, un short et une robe bustier, coupés à plat et cousus dans Blender, puis livrés dans `geometrie.bin` | Jupes, autres robes, vestes, manteaux, combinaisons, fabriqués à la demande |
+| Import | Logos, dessins et photos de robes, de hauts et d'ensembles avec pantalon ou short | Jupes seules, vestes, combinaisons, drapés asymétriques |
+| Mannequin | Tête lisse, finitions de vitrine, socle | Autres tailles et mensurations |
+| Corps | Complet, masqué selon la tenue : la robe montre épaules, bras et jambes | Rien de plus pour l'instant |
+| Tissu | Tombé calculé dans Blender, mouvement calculé dans le navigateur, jupe comprise | Tissu qui se heurte à lui-même, couches superposées |
+
+Deux mesures faites sur ce projet orientent le plan :
+
+- **Avant le passage à Blender, le calcul des vêtements était assez rapide pour se faire à la demande.** Tout le corps et les cinq hauts se régénèrent en 8,4 s sur ce PC, à l'octet près. Le calcul est du JavaScript pur, mais le script qui le lance dépend de Node : il faut l'en séparer, et l'essai dans un navigateur reste à faire.
+- **Le simulateur actuel sait faire tomber une jupe.** Essai hors de l'application, sur une jupe droite, un demi-cercle et un cercle complet : 12 à 17 plis, 5 à 8 ms par image sur ce PC, aucun point dans le corps. Le corps était immobile et simplifié, et le rappel qui retient le tissu était coupé. Défaut visible : sur le cercle complet, les plis se pincent et semblent se traverser, car le tissu ne se heurte pas encore à lui-même.
+
+## Le principe : un patron, pas une statue
+
+Les générateurs « image vers 3D » (TRELLIS, TripoSR, Hunyuan3D) produisent un bloc figé : ni coutures, ni tombé, ni taille modifiable. Pour un atelier de couture, le dessin doit devenir une **fiche de coupe**, puis un patron, puis un tissu simulé.
+
+```
+dessin ou photo → silhouette, repères, couleurs → fiche de coupe → patron → couture → essayage
+```
+
+La fiche de coupe est le cœur du système. Elle reste lisible et modifiable :
+
+```json
+{
+  "piece": "robe",
+  "corsage": { "encolure": "coeur", "bretelles": "sans", "ajustement": 0.9 },
+  "taille": { "hauteur": "naturelle", "ceinture": false },
+  "jupe": { "forme": "demi-cercle", "longueur": "midi", "volants": 0 },
+  "manches": null,
+  "tissu": { "matiere": "satin", "couleur": "#b3202c", "motif": null },
+  "sources": { "encolure": "lu sur l'image", "dos": "supposé" }
+}
+```
+
+Le champ `sources` compte beaucoup : un dessin de face ne montre pas le dos. L'atelier affiche ce qu'il a supposé et demande une vue de dos si elle existe.
+
+**Les croquis de mode mentent sur les proportions.** Une figurine compte souvent neuf têtes, le mannequin 7,9. Les longueurs sont donc lues par rapport aux repères du corps (épaules, taille, hanches, genoux, sol), jamais en pixels.
+
+## Les étapes
+
+Chaque étape finit par un résultat visible dans l'atelier, testé, avant de passer à la suivante.
+
+### 0. Préparer l'atelier (taille : moyenne) : fait
+
+Rien de visible, mais tout le reste en dépend. L'atelier actuel est construit pour cinq hauts connus d'avance ; une robe y serait aujourd'hui prise pour une manche.
+
+- Sortir la fabrication des formes de `scripts/bake.mjs` vers `src/`, et la faire tourner dans le navigateur, hors du fil principal.
+- Patron à plat de taille variable : chaque pièce déclare son nom, sa place et ce qu'elle doit heurter. Aujourd'hui, tout ce qui descend sous 0,81 m environ tombe dans la zone des manches (`src/garment/atlas.js`, `src/garment/garment.js`).
+- Un registre de vêtements où le col, le bas et les manches deviennent facultatifs (`src/garment/models.js`, `src/garment/tailoring.js`).
+- Le corps se masque selon la tenue portée, au lieu de hauteurs fixes (`src/body/mannequin.js`).
+
+**Fini quand** : les cinq hauts sont identiques à aujourd'hui, captures à l'appui, et l'un d'eux est fabriqué dans le navigateur.
+
+### 1. Le mannequin de vitrine (taille : moyenne) : fait
+
+- Tête ovoïde lisse, sans yeux, bouche, oreilles ni cheveux. Le cou garde sa ligne pour les cols.
+- Corps complet et continu, mains calmes et élégantes, lignes de jointure fines aux poignets et à la taille.
+- Finitions au choix : blanc mat, noir laqué, ivoire, lin tendu façon buste d'atelier, chrome doux. Elles remplacent « Teint », « Coiffure » et « Boucles d'oreilles ».
+- Socle rond en métal avec tige, plusieurs poses de vitrine. Le regard qui suit la caméra disparaît.
+- Le défilé reste possible : le même mannequin marche. Le bassin et les cuisses doivent être liés en douceur, sinon le corps se casse à la hanche (`src/body/weights.js`).
+- Le corps vient d'un modèle humain libre de droits (MakeHuman), façonné dans Blender (`tools/mannequin/`). Les vêtements et les volumes que le tissu heurte ont été repris dessus.
+- Fichiers touchés : `src/body/`, `scripts/bake.mjs`, `src/ui/panels/show.js`, `src/config.js`, `src/state.js`, `src/studio.js`, `src/studio/show.js`, `src/export/model.js`, `src/export/board.js`, `tests/corps.test.js`.
+
+**Fini quand** : aucun trait de visage dans la scène, la fiche designer, la vidéo et le GLB ; les cinq hauts tombent aussi bien qu'avant ; stature et hauteur de tête restent dans les valeurs du [rapport sur les proportions](Proportions%20du%20mannequin%20de%20mode.md).
+
+### 2. La première robe (taille : grande) : commencée
+
+Fait : une robe bustier à coutures princesse et jupe en cercle partiel, dans trois ampleurs (droite, ample, cintrée), cousue dans Blender depuis sa fiche (`tools/couture/robe.py`). Elle se porte à l'arrêt et en marche, avec les motifs, les finitions, les logos, la fiche designer et le GLB.
+
+Reste : la longueur réglable, la jupe droite et le cercle complet, le tissu qui se heurte à lui-même.
+
+
+Une robe cousue depuis une fiche de coupe écrite à la main, sans image. Si le tombé déçoit, on saura que le problème vient du tissu et non de la lecture du dessin.
+
+- Corsage ajusté et jupe droite, trapèze, demi-cercle ou cercle. Les longueurs du tissu viennent du patron à plat, donc les plis naissent seuls.
+- Collision du tissu avec tout le corps, jambes comprises, et avec lui-même.
+- Changer la longueur ou l'ampleur recoupe la robe aussitôt.
+- Fiche designer, vidéo et GLB acceptent la robe, avec son vrai drapé.
+
+**Fini quand** : quatre robes tombent proprement, à l'arrêt et en marchant, sans pli qui se traverse à l'œil.
+
+### 3. Du dessin à la robe (taille : grande) : fait
+
+**Décision prise** : pas de serveur. Deux robes de base sont cousues dans Blender ; le navigateur choisit la plus proche, la met aux mesures du dessin, la coupe et la teint avec l'image. Rien ne quitte l'appareil.
+
+Fait :
+
+- import par fichier, collage, glisser-déposer ou photo du téléphone, avec la question « tenue ou griffe ? » ;
+- détourage automatique d'un dessin ; sur une photo, un toucher par couleur ;
+- épingles déplaçables, couleurs et zones à garder ou à retirer, encolure, longueur, ampleur, dos (son dessin, comme le devant, ou uni) ;
+- robes, hauts, bustiers, manches, ensembles avec pantalon ou short ;
+- comparateur entre le dessin et la 3D ; fiche designer, image, vidéo, GLB et rendu réaliste acceptent la tenue importée.
+
+Contrôlé sur nos propres images : un croquis, trois dessins à plat, un dessin au trait et cinq photos de synthèse. La silhouette cousue recouvre celle du dessin à plus de 90 % sur les quatre formes mesurées par les tests. **Aucun vrai dessin ni vraie photo n'a encore été essayé.**
+
+Limites connues :
+
+- le dos est supposé quand l'image ne le montre pas ;
+- drapés, asymétries et jours dans le tissu sont simplifiés, et l'atelier le dit ;
+- deux bras collés au corps, de la même couleur que lui, ne se séparent pas du buste ;
+- un décor de la même couleur que la tenue, et qui la touche, est à retirer du doigt ;
+- la tenue importée se perd au rechargement de la page, et ne se garde ni dans le vestiaire ni dans un lien.
+
+Le texte d'origine de l'étape :
+
+
+C'est l'étape qui prouve l'idée, sur la seule famille des robes.
+
+**À décider au début de cette étape** : Blender ne tourne pas dans un navigateur, et y coudre une pièce prend plusieurs minutes. La robe importée partira donc de la base cousue la plus proche, que l'atelier ajustera sur place (longueur, ampleur, encolure). Sinon, il faudra un serveur qui coud à la demande.
+
+- Import par fichier, glisser-déposer ou photo du téléphone. PNG, JPG, WebP, SVG, avec les contrôles déjà en place pour les logos. L'atelier demande « logo ou tenue ? », car tout fichier déposé devient aujourd'hui un logo.
+- Fond retiré, silhouette extraite, couleurs relevées. Le détourage actuel n'accepte que les fonds unis : il suffit pour un dessin sur papier blanc, pas pour une photo.
+- **Repères proposés, corrigés à la main** : la personne déplace des épingles sur son dessin (épaules, taille, ourlet, encolure). Précis, gratuit, et rien ne quitte l'appareil.
+- Comparateur : un curseur passe du dessin à la 3D sous le même angle.
+
+**Fini quand** : trois robes de référence (un croquis, un dessin à plat, une photo) sont reconnaissables au premier regard, et leur silhouette recouvre celle du dessin à 90 % ou plus une fois les repères alignés.
+
+### 4. Le vestiaire complet (taille : grande) : fait
+
+Toutes les pièces sont cousues dans Blender (`tools/couture/`), puis chargées une par une, quand on les choisit.
+
+Fait :
+
+- sept jupes : crayon, plissée, à godets, à étages, sirène, asymétrique, à traîne ;
+- pantalons cigarette et large, combinaison ;
+- quatre hauts : chemisier à col montant et manches ballon, blouse à manches évasées, raglan, bustier baleiné ;
+- un blazer à col tailleur et un manteau à col châle, portés par-dessus un haut et un bas, eux-mêmes en mouvement ;
+- le bas et la veste ont leur couleur et leur matière ; les pièces se gardent, se partagent par un lien et s'annulent comme le reste.
+
+Vingt tenues de référence (`scripts/tenues.mjs`) au lieu de douze. `scripts/percees.mjs` cherche, sous huit angles, à l'arrêt et en marche, la moindre tache de corps ou de tissu de dessous qui traverse.
+
+Contrôles passés le 23 décembre 2026 :
+
+- les vingt tenues sur les neuf corps, chaussures comptées, à l'arrêt et en marche : rien ne perce, même avec le calcul allégé des appareils lents ;
+- `scripts/essayage.mjs`, tous les gestes d'un visiteur : 29 sur 29, sur ordinateur (1440 × 900) et sur téléphone (390 × 844) ;
+- image, fiche designer et fichier 3D de quatre tenues, dont deux avec veste ; les trois fichiers 3D passés au validateur glTF n'ont ni erreur ni avertissement ;
+- fluidité en marche sur ordinateur, carte graphique intégrée : de 56 à 98 images par seconde quand rien d'autre n'occupe la machine ;
+- 743 tests, 95 % des lignes couvertes, construction.
+
+Pas encore vérifié : la fluidité sur un vrai téléphone. Simulé sur ordinateur avec un processeur ralenti, le résultat varie trop pour conclure ; l'atelier allège déjà le calcul du tissu quand l'image ralentit.
+
+Limites connues :
+
+- une veste ne se porte ni sur la blouse ni sur le chemisier, dont les manches sont trop amples, ni sur une robe ou une tenue importée ;
+- le manteau ne se porte pas sur une jupe ample ;
+- les logos se posent sur le haut, pas sur la veste ;
+- les cinq premiers hauts gardent leur col et leurs manches : on change de modèle pour en changer.
+
+Le texte d'origine de l'étape :
+
+- Jupes : crayon, plissée, sirène, à étages, à godets, asymétrique, avec traîne.
+- Hauts : bustier, chemisier, manches ballon, évasées, raglan ; cols châle, tailleur, montant.
+- Pantalons larges, cigarette, combinaisons.
+- Vestes et manteaux par-dessus une autre pièce. L'atelier n'habille aujourd'hui qu'un haut à la fois : porter deux couches est un chantier en soi.
+- Les cinq hauts actuels restent et gagnent les mêmes réglages.
+
+**Fini quand** : douze tenues de référence passent les contrôles, toutes poses comprises.
+
+### 5. La lecture automatique du dessin (taille : moyenne, facultative)
+
+Un modèle de vision lit l'image et remplit la fiche de coupe. La personne n'a plus qu'à vérifier.
+
+- Il faut une petite fonction serveur pour garder la clé secrète, avec limite d'appels et contrôle des fichiers.
+- **L'image quitte alors l'appareil.** L'atelier promet aujourd'hui le contraire : ce mode sera donc proposé, expliqué et accepté à chaque import, jamais imposé. L'étape 3 continue de marcher sans lui.
+- Avec Claude Opus 5.6, l'image coûte au plus 0,02 $ ; compter quelques centimes par dessin avec la réponse (estimation à mesurer). Ce modèle impose une conservation des données de 30 jours, à dire aux clients dont les créations sont confidentielles.
+
+**Fini quand** : sur les douze références, la fiche proposée demande au plus deux corrections en moyenne.
+
+### 6. L'établi de couture (taille : grande)
+
+- **Épingles sur la tenue** : tirer l'ourlet, la taille, l'encolure ou la manche directement en 3D.
+- **Tissuthèque** : soie, satin, velours, crêpe, tulle, dentelle, denim, tweed, cuir. Chaque matière change le tombé, pas seulement l'aspect.
+- **Votre propre tissu** : photographier un coupon pour en faire la matière de la robe.
+- **Finitions** : volants, nœuds, boutons, fermetures, surpiqûres, perles et sequins, plus la broderie et les logos existants.
+- Annuler, rétablir et comparer deux versions.
+
+### 7. La scène et ce que l'on emporte (taille : moyenne)
+
+- **La table lumineuse** : le dessin s'y pose, les coutures s'y tracent, les ciseaux découpent les pièces, qui s'envolent et se cousent sur le mannequin. Les ciseaux, le fil et les bobines existent déjà ; la table et l'animation des ciseaux sont à créer.
+- **Carnet de créations** gardé sur l'appareil, avec versions.
+- **Patron PDF à l'échelle 1** avec marges de couture et métrage, présenté comme indicatif.
+- Accueil et textes revus : « Votre création prend vie ». Le logo devient une finition parmi d'autres.
+
+## Des idées pour l'atelier idéal
+
+Classées par ce qu'elles apportent, à garder ou à écarter :
+
+1. **Dessiner sur place** : un calque sur la silhouette du mannequin, au doigt ou au stylet, pour qui n'a pas de fichier.
+2. **Sur mesure** : taille 34 à 52 ou mesures personnelles, et le mannequin change avec la tenue.
+3. **La collection** : trois à cinq mannequins en vitrine, une planche de présentation et un défilé commun.
+4. **Chez vous, en taille réelle** : la tenue en réalité augmentée depuis le téléphone.
+5. **Les déclinaisons** : quatre couleurs ou matières de la même tenue côte à côte.
+6. **La vitrine de saison** : décors de Noël, printemps, mariage, avec lumière et musique.
+7. **Le lien de partage** : la fiche de coupe tient dans l'adresse, donc sans serveur ni compte.
+8. **Le conseil du chef d'atelier** : signaler une encolure qui ne tiendra pas ou un tissu trop raide pour ce drapé.
+
+## Les outils retenus et écartés
+
+Licences et activité vérifiées sur GitHub et Hugging Face le 22 décembre 2026.
+
+| Outil | Licence | Décision |
+|---|---|---|
+| [GarmentCode](https://github.com/maria-korosteleva/GarmentCode), patrons paramétriques | MIT | **Retenu.** Porter en JavaScript ses règles de corsage, jupes, godets, étages, manches et cols |
+| MediaPipe, séparation des vêtements sur photo (16 Mo) | Apache-2.0 pour le code, modèle à confirmer | **Retenu** pour les photos portées, chargé à la demande |
+| [BiRefNet lite](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX), retrait de fond (115 Mo) | MIT | En réserve, trop lourd par défaut |
+| [FashionCraft](https://github.com/opopina/fashioncraft), logiciel de patronage | MIT | Référence pour les couches et la couture, non intégré |
+| [three-simplecloth](https://github.com/bandinopla/three-simplecloth), tissu sur carte graphique | MIT | En réserve si le téléphone peine |
+| Blender 5.3, déjà installé | GPL, outil seulement | **Retenu** pour coudre les vêtements et modeler mannequin, chaussures et ceinture avant la mise en ligne |
+| SegFormer « clothes », très répandu | Usage non commercial | **Écarté** |
+| RMBG-1.4 | Licence propre à Bria | **Écarté** |
+| background-removal-js | AGPL-3.0 | **Écarté** : obligerait à publier le code |
+| Hunyuan3D-2 | Exclut l'Union européenne, le Royaume-Uni et la Corée du Sud | **Écarté** |
+| Sewformer | Aucune licence | **Écarté** |
+
+## Les risques
+
+| Risque | Niveau | Réponse |
+|---|---|---|
+| Un dessin ambigu ou très stylisé est mal compris | Élevé | Repères corrigeables, comparateur, champ « supposé » |
+| Drapés asymétriques, dentelles ajourées, sculptures : hors de portée d'un patron simple | Élevé | Le dire à l'import et proposer la forme la plus proche |
+| Tissu qui se traverse, puis couches superposées | Élevé | Le tissu contre lui-même à l'étape 2, sur une robe seule ; les couches à l'étape 4 |
+| Téléphone trop lent | Moyen | Calcul hors du fil principal, maillage allégé |
+| Régression sur les cinq hauts | Moyen | Étape 0 séparée, captures avant et après, tests existants conservés |
+
+« N'importe quelle tenue, parfaite du premier coup » n'est pas une promesse tenable. Une tenue des familles couvertes, reconnaissable tout de suite et ajustable en quelques gestes, l'est.
+
+## Les contrôles de qualité
+
+- Proportions mesurées par les tests, comme aujourd'hui.
+- Aucun point du corps ne dépasse du tissu de plus de 2 mm, dans toutes les poses.
+- Au moins 50 images par seconde sur ordinateur et 30 sur téléphone récent.
+- Captures de face, de dos, de profil et de trois quarts pour chaque tenue de référence.
+- Couverture de tests de 80 % ou plus sur la logique nouvelle, ajoutée à la liste mesurée dans `vite.config.js`.
+
+Ces seuils sont des cibles : les étapes 2 et 3 diront s'il faut les ajuster.
+
+## Ce qui aiderait dès maintenant
+
+Deux ou trois vrais dessins ou photos de tenues, de préférence avec le dos. Ils deviendraient les premières références, à la place d'exemples inventés.

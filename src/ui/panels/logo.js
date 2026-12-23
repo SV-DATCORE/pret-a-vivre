@@ -1,4 +1,4 @@
-// Étape Logo : importer un fichier, écrire un nom ou prendre l'exemple, puis choisir broderie ou impression.
+// Étape Griffe : importer un logo, écrire un nom ou prendre l'exemple, puis choisir broderie ou impression.
 import { FINISHES, FONTS, hexOf } from '../../config.js';
 import { prepareLogo } from '../../logo/pipeline.js';
 import { realStitchCount } from '../../logo/stitches.js';
@@ -33,13 +33,13 @@ export function createLogoPanel({ store, studio, pickFile, go, spoolPicker, noti
   const finish = choices({ legend: 'Technique', kind: 'bascule', options: Object.entries(FINISHES).map(([id, label]) => ({ id, label })), onChange: (finition) => store.dispatch('setDesign', { finition }) });
   const count = h('p', { class: 'compteur' });
   const root = h('div', { class: 'panneau' },
-    h('h2', { tabindex: '-1' }, 'Votre logo'),
-    h('div', { class: 'import' }, button('Importer un fichier', pickFile, 'plein'), h('p', { class: 'aide' }, 'PNG, JPG, WebP ou SVG, 8 Mo maximum. Le fichier reste sur votre appareil.')),
+    h('h2', { tabindex: '-1' }, 'Votre griffe'),
+    h('div', { class: 'import' }, button('Importer un logo', pickFile, 'plein'), h('p', { class: 'aide' }, 'PNG, JPG, WebP ou SVG, 8 Mo maximum. Le fichier reste sur votre appareil.')),
     h('div', { class: 'champ' }, h('label', { for: 'nom-logo' }, 'Ou écrivez votre nom'), field), extra,
     finish.root,
     h('div', { class: 'ligne' }, count, button('Rejouer', () => studio.replay(), 'discret')),
     h('p', { class: 'aide' }, 'Gardez le doigt ou la souris appuyés sur le tambour : l’aiguille accélère.'),
-    h('div', { class: 'bas-panneau' }, button('Habiller le mannequin', () => go('tenue'), 'principal')));
+    h('div', { class: 'bas-panneau' }, button('Poser sur la tenue', () => { store.dispatch('set', { tab: 'logo' }); go('tenue'); }, 'principal')));
   return {
     root, spools: [spools],
     update(state, before) {

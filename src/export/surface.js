@@ -1,5 +1,6 @@
 // Géométrie figée du vêtement pour le modèle 3D : surface de repos, pièces utiles et écussons.
 import { smoothstep } from '../core/sdf.js';
+import { HAUT } from '../garment/atlas.js';
 import { regionAt, toLocal } from '../garment/design.js';
 
 const ARM_SIDE = 0.27, CROTCH = 0.09; // au-delà de ARM_SIDE c'est une manche ; en deçà de CROTCH l'ourlet suit les deux jambes
@@ -43,16 +44,16 @@ export function garmentSurface(geo) {
 }
 
 // Écusson : les triangles sous le logo, recopiés juste au-dessus du tissu avec leurs propres coordonnées d'image.
-export function decalPatch(surface, outer, spot, lift = 0.0012) {
-  const { uv } = surface, piece = regionAt(spot.at), local = (i) => toLocal([uv[2 * i], uv[2 * i + 1]], spot);
+export function decalPatch(surface, outer, spot, { layout = HAUT, lift = 0.0012 } = {}) {
+  const { uv } = surface, piece = regionAt(spot.at, layout), local = (i) => toLocal([uv[2 * i], uv[2 * i + 1]], spot, layout.size);
   const crosses = (points, k) => Math.max(...points.map((p) => p[k])) > -0.5 && Math.min(...points.map((p) => p[k])) < 0.5;
   const part = keepTriangles({ ...surface, index: surface.index.subarray(0, outer) }, (tri) => {
-    if (regionAt([uv[2 * tri[0]], uv[2 * tri[0] + 1]]) !== piece) return false;
+    if (regionAt([uv[2 * tri[0]], uv[2 * tri[0] + 1]], layout) !== piece) return false;
     const points = tri.map(local);
     return crosses(points, 0) && crosses(points, 1);
   });
   const placed = new Float32Array(part.uv.length);
-  for (let i = 0; i < placed.length; i += 2) placed.set(toLocal([part.uv[i], part.uv[i + 1]], spot).map((v) => v + 0.5), i);
+  for (let i = 0; i < placed.length; i += 2) placed.set(toLocal([part.uv[i], part.uv[i + 1]], spot, layout.size).map((v) => v + 0.5), i);
   return { ...part, position: part.position.map((v, i) => v + part.normal[i] * lift), uv: placed };
 }
 

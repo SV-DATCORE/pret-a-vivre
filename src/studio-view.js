@@ -10,17 +10,19 @@ const studio = await createStudio({ canvas, store, emit: (n, v) => { if (n === '
 window.studio = studio; window.store = store;
 studio.resize(innerWidth, innerHeight, 1);
 const run = async (s, slow = 0) => { for (let i = 0; i < s * 60; i++) { studio.advance(1 / 60); if (i % 30 === 0) await new Promise((r) => setTimeout(r, slow)); } };
-// do=ex:toucan|step:tenue|wait:3|set:nuit|anim:defiler|zone:coeur
+// do=ex:persienne|step:tenue|tenue:tee,rentre|wait:3|set:nuit|anim:defiler|zone:coeur
 for (const part of (q.get('do') ?? 'wait:1').split('|')) {
   const [name, value] = part.split(':');
   if (name === 'ex') store.dispatch('applyExample', value);
   if (name === 'step') store.dispatch('set', { step: value });
   if (name === 'set') store.dispatch('set', { set: value });
   if (name === 'anim') store.dispatch('set', { animation: value });
-  if (name === 'skin') store.dispatch('set', { skin: +value });
+  if (name === 'corps') store.dispatch('set', { mannequin: value });
+  if (name === 'silhouette') { store.dispatch('set', { silhouette: value }); await studio.borrow({}, () => {}); }
+  if (name === 'tenue') { const [type, port = 'libre'] = value.split(','); store.dispatch('setDesign', { type, port }); }
+  if (name === 'design') store.dispatch('setDesign', Object.fromEntries(value.split(',').map((pair) => pair.split('=')))); // design:coupe=ample,motif=carreaux
   if (name === 'zone') studio.rig.to(value);
-  if (name === 'nu') { studio.garment.setVisible(false); ['shorts', 'trousers'].forEach((k) => { studio.mannequin.meshes[k].visible = false; }); studio.mannequin.meshes.legs.visible = true; }
-  if (name === 'hair') store.dispatch('set', { hair: value });
+  if (name === 'nu') { studio.garment.setVisible(false); studio.mannequin.undress(); }
   if (name === 'az') studio.rig.turn(-value / 0.0062, 0);
   if (name === 'zoom') studio.rig.zoom(+value);
   if (name === 'logo') await studio.wardrobe.showLogo();

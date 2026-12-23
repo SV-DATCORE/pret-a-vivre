@@ -1,17 +1,23 @@
 # Prêt-à-Vivre
 
-Un atelier en 3D où une entreprise voit son logo prendre vie sur une tenue. Le logo se brode fil par fil, se pose sur l’un des cinq hauts, puis un mannequin défile avec.
+Une maison de couture en 3D. On y entre par une mer de soie, on passe par le chas d’une aiguille, on suit un fil rouge de la toile au podium. Au bout du fil, l’atelier : une pièce à choisir, sa coupe, sa matière, ses couleurs, une griffe brodée, puis un mannequin défile avec.
 
 Tout se passe dans le navigateur : ni serveur, ni compte, et aucun fichier ne quitte l'appareil.
 
 ## Ce que l'on peut faire
 
-- **Logo** : importer un SVG, PNG, JPG ou WebP (8 Mo maximum), ou écrire un nom dans l'une des quatre polices. Il se brode point par point ou s'imprime à la raclette, avec une estimation du nombre de points machine.
-- **Tenue** propose une chemise, un T-shirt à col rond, un polo, un maillot de sport et une tunique à col officier. Le mode « Rentré » ajuste le haut sous une ceinture de 32 mm. En mode « Sorti », choisissez un pantalon ou un short dans Style. Le maillot accepte aussi un nom et un numéro. Le logo se pose au cœur, sur le torse, dans le dos, sur chaque manche et sur les deux pointes du col de la chemise ou du polo, ou n'importe où d'un clic. On règle sa taille en centimètres, son inclinaison et sa position, jusqu'à six logos par tenue.
-- **Style** permet de comparer trois coupes, trois matières par modèle et trois finitions. La pose d’essayage écarte les bras à 20° pour dégager les manches et la taille. Le [rapport sur les proportions](reports/Proportions%20du%20mannequin%20de%20mode.md) explique les choix du studio. Le [comparatif des coupes](reports/Coupes%20et%20tenues%20professionnelles.md) rassemble les références de confection et les conseils d’essayage.
-- **Défilé** propose quatre mouvements dont la pose Catalogue, trois décors, cinq teints, quatre coiffures et des boucles d’oreilles facultatives. L'effet fenêtre déplace la perspective avec la souris, l'inclinaison du téléphone ou la tête, suivie par la caméra.
-- **Exemples** : cinq tenues prêtes à essayer sur un portant.
-- **Téléchargements** propose une fiche designer (PNG de 2000 × 2500 pixels), une image PNG (2160 × 2700), un clip MP4 vertical, un modèle 3D animé GLB et un logo PNG transparent. La fiche regroupe les vues orthographiques, deux détails, la palette et les marquages. Les dimensions restent indicatives.
+- **Visite** : six haltes (le seuil, l’aiguille, la toile, la couleur, le défilé, l’atelier) que l’on parcourt à la molette, au doigt, au clavier ou par le fil de navigation. La souris soulève la soie ; dans « La couleur », toucher une robe la change de teinture. Les robes de la visite forment le décor : l’atelier habille le mannequin avec les pièces ci-dessous.
+- **Griffe** (le logo) : importer un SVG, PNG, JPG ou WebP (8 Mo maximum), ou écrire un nom dans l'une des quatre polices. Il se brode point par point ou s'imprime à la raclette, avec une estimation du nombre de points machine.
+- **Tenue** propose dix hauts et robes : chemise, T-shirt à col rond, polo, maillot de sport, tunique à col officier, chemisier à col montant et manches ballon, blouse à manches évasées, raglan, bustier baleiné et robe bustier à jupe en demi-cercle. La robe se porte seule. Le mode « Rentré » ajuste le haut sous une ceinture de 32 mm. Le maillot accepte aussi un nom et un numéro. Le logo se pose au cœur, sur le torse, dans le dos, sur chaque manche et sur les deux pointes du col de la chemise ou du polo, ou n'importe où d'un clic. On règle sa taille en centimètres, son inclinaison et sa position, jusqu'à six logos par tenue.
+- **D’après votre dessin** (étape Tenue, ou en déposant une image) : un croquis, un dessin à plat, un dessin technique ou une photo devient une tenue cousue sur le mannequin. L’atelier détoure la tenue, relève ses couleurs et pose des épingles que l’on déplace ; sur une photo, on touche la tenue une fois par couleur. Il recoupe ensuite l’une de ses deux robes de base et la teint avec l’image. « Comparer au dessin » fait glisser le dessin sur la 3D, sous le même angle. Robes et hauts, avec ou sans manches, bustiers, et ensembles avec pantalon ou short. PNG, JPG, WebP ou SVG, 30 Mo au plus. L’image ne quitte pas l’appareil ; la tenue importée disparaît quand on recharge la page et ne tient pas dans un lien.
+- **Style** complète la tenue : cinq pantalons (droit, cigarette, large, combinaison, short), sept jupes (crayon, plissée, à godets, à étages, sirène, asymétrique, à traîne), et par-dessus le haut un blazer à col tailleur ou un manteau à col châle. Le bas et la veste ont chacun leur fil et leur matière. Le manteau ne se porte pas sur une jupe ample, ni le short avec un haut rentré : l’atelier retire alors le choix. On y compare aussi trois coupes, trois matières par modèle et trois finitions. La pose d’essayage écarte les bras à 20° pour dégager les manches et la taille. Le [rapport sur les proportions](reports/Proportions%20du%20mannequin%20de%20mode.md) explique les choix du studio. Le [comparatif des coupes](reports/Coupes%20et%20tenues%20professionnelles.md) rassemble les références de confection et les conseils d’essayage.
+- **Défilé** propose un mannequin de vitrine sans visage, posé sur son socle, en neuf silhouettes (Élancée, Naturelle, Sablier, Ronde, Athlétique, Élancé, Classique, Musclé, Costaud) et cinq finitions (blanc mat, ivoire, lin tendu, noir laqué, chrome doux). Il défile, tourne sur lui-même ou tient l’une des quatre poses, dans trois décors. Seize « Tendances » s’y ajoutent, tirées des gestes de mode vus dans les vidéos courtes de 2025 et 2026 : dix démarches (Pas haut, Déhanché, Pas calme, Pas du soir, Grand tour, Volte-face, Ralenti, Demi-tour sans arrêt, Marche habitée, Pas dansé) et six enchaînements de poses (Déclic, Mains posées, Par-dessus l’épaule, Quarts de tour, Arrêt sur image, Révérence). Avec Volte-face, la tenue change pendant que le mannequin tourne le dos : même coupe, les deux fils échangent leur place, et un tissu rayé revient uni. La création elle-même n’est pas modifiée. Trois « Danses » se jouent sur place, sur le bouton : Sur mesure (116 battements par minute), Coup de ciseaux (120) et Au fil (112). Chacune dure vingt temps, a son propre rythme et se referme sur elle-même : sa vidéo tourne en boucle sans coupure, image et son. La photo et la vidéo suivent la tendance ou la danse choisie. Les danses et leurs rythmes sont des compositions de l’atelier : aucune danse signée ni aucun son n’est repris ; le [rapport sur les tendances](reports/Tendances%20TikTok%20du%20d%C3%A9fil%C3%A9.md) donne les sources et les limites. L'effet fenêtre déplace la perspective avec la souris, l'inclinaison du téléphone ou la tête, suivie par la caméra.
+- **Collection** : six passages prêts à essayer sur un portant, dans l’ordre du défilé : Garance, Minuit, Arlequine, L’Aube, Persienne et La Mariée. L’atelier s’ouvre sur le premier.
+- **Grand défilé** (`#grand-defile`) : les six passages à la suite, chacun avec sa démarche, en une minute trente-cinq environ, jusqu’à la révérence de la mariée. La salle s’éteint entre deux tenues et change de décor ; la création du visiteur l’attend, intacte. On y entre par la Collection, le Défilé ou la visite.
+- **Garder et partager** : l’atelier retient la création en cours d’une visite à l’autre, et le visiteur en garde jusqu’à 40 dans son vestiaire (étape Collection). Un lien `#creation=…` contient la tenue entière, logo importé compris (six couleurs au plus) : rien ne passe par un serveur. Un logo trop détaillé, comme une photo, se garde mais ne tient pas dans un lien.
+- **Vue 3D**, dans tout l’atelier : un repère d’axes tourne la vue de face, de profil ou de dessus, et quatre modes montrent la pièce en fil de fer, en argile, avec sa matière ou en rendu réaliste. La griffe se déplace, se tourne et s’agrandit avec G, R et S, comme dans Blender, ou au doigt avec les boutons ; Ctrl Z annule. La touche « ? » liste les raccourcis.
+- **Rendu réaliste** (étapes Tenue et Défilé) : la scène est calculée par lancer de rayons dans le navigateur, avec ombres douces, reflets et flou de profondeur. On règle la lumière, le flou et la focale, puis on enregistre une photo (1440 × 1800 sur ordinateur, 1080 × 1350 sur téléphone).
+- **Téléchargements** propose une fiche designer (PNG de 2000 × 2500 pixels), une image PNG (2160 × 2700), une photo réaliste PNG, un clip MP4 vertical, un modèle 3D animé GLB et un logo PNG transparent. La fiche regroupe les vues orthographiques, deux détails, la palette (veste, haut et bas, chacun avec sa matière) et les marquages. Les dimensions restent indicatives. Dans le modèle 3D, le tombé du tissu est enregistré : la jupe et le manteau bougent avec la marche dans un autre logiciel, sans simulation (une dizaine de Mo).
 
 ## Lancer le projet
 
@@ -30,6 +36,11 @@ L'atelier s'ouvre sur <http://localhost:5199>.
 | `npm run preview` | Sert cette version sur le port 5198 |
 | `npm test` | Lance les tests et mesure la couverture |
 | `npm run bake` | Recalcule le corps et les vêtements (`src/assets/geometrie.bin`) |
+| `npm run silhouettes` | Façonne dans Blender les huit autres silhouettes (`src/assets/silhouettes/`) ; à relancer après `npm run mannequin` et `npm run bake` |
+| `npm run mannequin` | Façonne de nouveau le corps dans Blender (`tools/mannequin/mannequin.bin`) ; enchaîner avec `npm run bake` |
+| `npm run couture` | Recoud tous les vêtements, la ceinture, les chaussures et les tissus dans Blender (`tools/couture/couture.bin`) ; enchaîner avec `npm run bake` |
+| `npm run mouvements` | Anime de nouveau dans Blender les marches, les tours, les poses et les danses (`src/assets/mouvements.bin`) |
+| `npm run outils` | Modélise de nouveau les outils de couture dans Blender (`src/assets/accessoires.glb`) |
 
 `dist/` est un site statique : n'importe quel hébergeur convient. La caméra et l'inclinaison du téléphone demandent une adresse en HTTPS.
 
@@ -37,19 +48,89 @@ L'atelier s'ouvre sur <http://localhost:5199>.
 
 | Dossier | Contenu |
 | --- | --- |
-| `src/config.js` | Nom de l'application, fils, décors, polices et exemples |
+| `src/config.js` | Nom de l'application, fils, décors et polices |
+| `src/collection.js` | Les six passages de la collection et leurs emblèmes brodés |
 | `src/state.js` | État immuable et actions |
-| `src/body/` | Squelette, proportions, visage, formes du corps et mouvements |
-| `src/garment/` | Patron, emplacements des logos, matière et simulation du tissu |
+| `src/body/` | Mannequin de vitrine : squelette, proportions, formes, matières, socle, poses et marche. Tendances : catalogue (`tendances.js`), phrases de poses (`phrase.js`), choix et raccord des mouvements (`motion.js`), poses à mains posées (`attitudes.js`, `maintien.js`, `reach.js`). Danses : enchaînements (`danses.js`) et figures (`figures.js`) |
+| `src/garment/` | Patron, emplacements des logos, matière et simulation du tissu. Vestiaire : bas souples (`souples.js`), vestes (`vestes.js`, `devants.js`, leur col dans `col-veste.js`), pièces superposées (`couches.js`, `portees.js`), tissu tendu entre deux jambes (`enjambee.js`) |
+| `src/forge/` | Prépare les pièces cousues dans Blender pour l'application : ourlets, poids, place sur la feuille |
+| `src/dessin/` | D’un dessin ou d’une photo à une tenue : détourage, couleurs, repères, fiche de coupe, recoupe et teinture d’une toile, dans un fil séparé (`ouvrier.js`) ; table de coupe et comparateur |
 | `src/logo/` | Lecture du fichier, réduction des couleurs, programme de broderie |
-| `src/scene/` | Caméra, tambour, portant, podium et accessoires |
-| `src/studio/` | Pose du logo à la souris ou au doigt, garde-robe, défilé |
+| `src/monde/` | La visite : tableaux, robes et soie, fil, voyage, gestes et légendes |
+| `src/scene/` | Caméra de l’atelier, tambour, portant, podium, lumière et outils de couture |
+| `src/vue/` | Vue 3D : repère, modes d’affichage, transformations, historique et raccourcis |
+| `src/rendu/` | Rendu réaliste : scène figée, arbre des triangles, tirage de la lumière, nuanceur et réglages |
+| `src/studio/` | Pose du logo à la souris ou au doigt, garde-robe, défilé, grand défilé (`deroule.js` pour l’ordre et la lumière, `parade.js` pour la scène) ; caméra, éclairs et sons des tendances (`accents.js`), seconde version d’une tenue (`revers.js`) |
 | `src/export/` | Image, vidéo et modèle 3D |
-| `src/ui/` | Panneaux, sons et effet fenêtre |
+| `src/vestiaire/` | Créations gardées sur l’appareil et liens de partage : relecture de tout ce qui vient d’ailleurs (`creation.js`), logo réduit à ses points (`griffe.js`), lien (`lien.js`), mémoire du navigateur (`memoire.js`) |
+| `src/ui/` | Panneaux, sons et effet fenêtre. Rythmes des danses : partitions (`rythmes.js`), instruments synthétisés (`instruments.js`), lecture et bande des vidéos (`sound.js`) |
 | `scripts/` | Génération de la géométrie et parcours de contrôle dans Chrome |
-| `tools/` | Accessoires décrits pour sculta et recalage des mouvements dans Blender |
+| `tools/` | Vêtements, outils de couture, lumière du studio, mannequin et mouvements, tous préparés dans Blender |
+
+### Le corps du mannequin
+
+Il vient d'un corps humain libre de droits (MakeHuman, CC0), façonné dans Blender 5.3 : `source.py` compose la morphologie, `pose.py` la met dans la pose du studio, `champ.py` et `fabrique.py` la lissent et posent la tête sans visage. La morphologie se règle dans `BODY`, au début de `tools/mannequin/fabrique.py`. Blender ne sert qu'à cette étape : l'application et `npm run bake` lisent le fichier déjà produit.
+
+```bash
+npm run mannequin -- vues    # le dossier « vues », facultatif, reçoit seize images de contrôle
+npm run bake
+```
+
+Les huit autres silhouettes (`npm run silhouettes`, environ deux minutes) partent du même corps, avec d'autres morphologies MakeHuman : `silhouettes.py` les compose et n'enregistre que le déplacement de chaque point, soit environ 150 Ko par corps, chargés au premier choix. Les vêtements restent cousus une seule fois, sur l'Élancée : `src/body/silhouettes.js` les fait suivre, referme les coutures, garde du jour entre la peau et le tissu et tient la ceinture à plat. Les mesures affichées sont prises sur le corps en 3D (`mesures.py`). `npm run silhouettes -- --vignettes` ne refait que les images du choix.
+
+Blender ne range pas toujours les triangles dans le même ordre : refaire le corps change le fichier même si la forme reste la même, d'où le `npm run bake` qui suit.
+
+Après un changement de morphologie, `npm test` vérifie que chaque vêtement couvre encore le corps, que la ceinture passe devant le pantalon et que les pieds touchent le sol.
 
 Pour changer le nom, modifiez `NAME` dans `src/config.js`. Deux endroits le répètent : le nom du paquet npm et le titre de ce fichier.
+
+### Les vêtements
+
+Chaque vêtement est coupé à plat puis cousu sur le mannequin par la simulation de tissu de Blender 5.3 (`tools/couture/`). `fiches.py` donne les mesures : longueurs, aisances, coupes et tenue de chaque étoffe. `patron.py`, `haut.py`, `bas.py` et `robe.py` tracent les pièces ; `couture.py` les assemble et les laisse tomber ; `cols.py`, `souliers.py`, `escarpin.py` et `ceinture.py` modèlent le reste ; `tissus.py` calcule le relief des matières. Les coupes viennent du rapport [Vêtements réels sur mannequins](reports/V%C3%AAtements%20r%C3%A9els%20sur%20mannequins.md).
+
+```bash
+npm run couture                          # tout, soit une demi-heure à une heure selon la machine
+npm run couture -- hauts/tee,bas/shorts  # quelques pièces, les autres sont gardées
+npm run couture -- hauts/tee vues        # avec des images de contrôle dans « vues »
+npm run bake
+```
+
+Les pièces du vestiaire (chemisier, blouse, raglan, bustier, jupes, pantalons cigarette et large, blazer, manteau) ont leurs mesures dans `fiches_vestiaire.py` ; `jupes.py`, `manches.py`, `bustier.py` et `vestes.py` tracent ce qu'elles ont de particulier. Chacune a son fichier dans `src/assets/vestiaire/`, chargé quand on la choisit : elles n'alourdissent pas l'ouverture de l'atelier. Une veste se pose sur la pièce qu'elle recouvre, et ce qu'elle cache n'est pas dessiné.
+
+Un haut est cousu six fois : trois coupes, porté sorti ou rentré. L'application passe de l'une à l'autre sans recalculer la couture. Le tissu bouge ensuite dans le navigateur (`src/garment/cloth.js`).
+
+Les coutures, les poches et la braguette du pantalon sont dessinées par `src/body/coutures.js`. Le rendu réaliste et le fichier 3D ne lisent que des images : `src/body/piqures.js` photographie ce même dessin sur le patron à plat.
+
+### D'un dessin à une tenue
+
+Blender ne tourne pas dans un navigateur : une tenue importée est donc retaillée dans l'une des deux « toiles » cousues d'avance (`tools/couture/toile.py`, livrées dans `src/assets/toiles.bin`, chargées au premier import).
+
+1. `detourage.js` sépare la tenue du papier ; pour une photo, `coupure.js` part des endroits touchés.
+2. `couleurs.js` et `zones.js` distinguent tissu, traits, papier et corps ; `jambes.js` reconnaît un pantalon.
+3. `reperes.js` propose les épingles, `fiche.js` en tire une fiche de coupe en mètres, rapportée aux repères du mannequin et non aux proportions du croquis.
+4. `coupe.js` met la toile à ces mesures, la coupe et l'empêche d'entrer dans le corps ; `teinture.js` y reporte le dessin.
+5. `registre.js` en fait un modèle comme les autres.
+
+Le dos est supposé, sauf si on donne son dessin. Un drapé ou une coupe asymétrique est simplifié, et l'atelier le dit. Les tests vérifient que la silhouette cousue recouvre celle du dessin à 90 % ou plus.
+
+### Les outils de couture et la lumière
+
+Ciseaux, aiguille, dé, bobines, épingles, coussin, mètre ruban, craie, fer et machine à coudre sont modélisés dans Blender 5.3 par `tools/outils/` : `petits.py` et `machine.py` pour les formes, `matieres.py` pour les matières, `fabrique.py` pour cuire textures et ombres dans `src/assets/accessoires.glb`. `lumiere.py` calcule le panorama du studio, `src/assets/atelier.exr`, qui éclaire l’atelier et le rendu réaliste.
+
+```bash
+npm run outils
+```
+
+### Les mouvements
+
+Toutes les démarches, les demi-tours, les enchaînements de poses, le salut et les danses sont animés dans Blender 5.3 par `tools/mouvements/`, à partir des catalogues `src/body/tendances.js` et `src/body/danses.js`, et des poses de `src/body/attitudes.js` et `src/body/figures.js`. `captures.py` lit la marche captée, `allure.py` en tire chaque démarche, `appuis.py` pose et fait pivoter les pieds, `ecart.py` les empêche de se traverser, `passages.py` écrit les arrivées, les tours et les départs, `danse.py` cale les pieds et les mains d'une danse sur ses temps. L'atelier ne fait plus que jouer ces mouvements et les raccorder ; passer d'une pose de vitrine à une autre reste un fondu calculé sur place.
+
+```bash
+npm run mouvements                  # une demi-minute environ
+npm run mouvements -- scene.blend   # garde aussi la scène, une Action par mouvement
+```
+
+À relancer après chaque changement de `tempo`, de `style` ou de `beats` dans le catalogue : les tests comparent les deux.
 
 ### Parcours de contrôle
 
@@ -60,10 +141,19 @@ node scripts/parcours.mjs captures
 node scripts/parcours.mjs captures 390 844
 node scripts/placement.mjs captures
 node scripts/telecharge.mjs captures
+node scripts/telecharge.mjs captures http://localhost:5199/ tailleur,plissee   # image, modèle 3D et fiche de tenues du vestiaire
+node scripts/dessin.mjs captures                              # tout l'import ; ajouter l'adresse puis des noms de cas pour n'en jouer que quelques-uns
+node scripts/essayage.mjs captures                            # chaque pièce du vestiaire choisie, annulée, gardée, partagée ; 390 844 pour un téléphone
+node scripts/vestiaire.mjs captures                           # les vingt tenues de référence, de face, de trois quarts, de profil et de dos
+node scripts/percees.mjs captures                             # ni corps, ni soulier, ni tissu de dessous ne doit percer, à l'arrêt comme en marche
 node scripts/robustesse.mjs
+node scripts/commandes.mjs http://localhost:5199/
+node scripts/rendu.mjs http://localhost:5199/
 ```
 
-Les tests unitaires couvrent la logique (patron, logos, tissu, mouvements, broderie). Le rendu et les fichiers exportés se vérifient avec ces parcours.
+Les tenues de référence sont dans `scripts/tenues.mjs`. `vestiaire.mjs` et `percees.mjs` acceptent ensuite l'adresse, des noms de tenues et une silhouette ; le contrôle complet prend une dizaine de minutes, quelques tenues à la fois une minute.
+
+Les tests unitaires couvrent la logique (patron, logos, tissu, mouvements, broderie, lecture des dessins). Le rendu et les fichiers exportés se vérifient avec ces parcours.
 
 ## Crédits
 

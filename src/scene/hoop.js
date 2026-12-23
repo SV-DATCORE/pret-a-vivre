@@ -54,7 +54,7 @@ export function createHoop(props) {
   const leaning = new Vector3(0.42, 0.5, 0.78).normalize();
   needle.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), leaning));
   const rope = createRope({ radius: 0.0042, segments: 48 }), tail = createRope({ radius: 0.0036, segments: 14 });
-  const stand = props.spool('#f7bd16', 0.545);
+  const stand = props.spool('#04603f', 0.545);
   stand.position.set(0, -HOOP.y, 0);
   const squeegee = props.group('raclette_bois', 'raclette_lame');
   squeegee.scale.setScalar(0.68);

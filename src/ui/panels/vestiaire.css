@@ -1,0 +1,22 @@
+/* Le vestiaire : des portraits en rang, comme des tenues sur leurs cintres. */
+.cintres { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cintre { display: grid; gap: 1px; width: 100%; padding: 0 0 5px; border: 0; border-bottom: 2px solid transparent; background: none; text-align: left; }
+.cintre :is(img, .sans-photo) { width: 100%; height: auto; aspect-ratio: 3 / 4; margin-bottom: 3px; object-fit: cover; background: var(--perle); }
+.sans-photo { display: grid; place-items: center; }
+.cintre b { overflow: hidden; font-size: 0.74rem; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.cintre > span:last-child { color: var(--gris); font-size: 0.66rem; }
+.cintre:hover { border-bottom-color: var(--trait); }
+.cintre[aria-pressed="true"] { border-bottom-color: var(--garance); }
+.adieu { padding: 4px 0; font-size: 0.78rem; }
+.adieu.vide { position: absolute; }
+.fiche-creation:focus { outline: none; }
+.fiche-creation:focus-visible { outline: 2px solid var(--garance); outline-offset: 6px; }
+.lien-obtenu input { font-size: 0.74rem; color: var(--gris); text-overflow: ellipsis; }
+.bouton[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+@media (min-width: 900px) {
+  .cintres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cintre b { font-size: 0.92rem; }
+  .cintre > span:last-child { font-size: 0.8rem; }
+  .adieu { font-size: 0.95rem; }
+  .lien-obtenu input { font-size: 0.86rem; }
+}

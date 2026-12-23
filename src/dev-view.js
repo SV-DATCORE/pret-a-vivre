@@ -4,8 +4,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { loadGeometry } from './core/geometry.js';
 import { createMannequin } from './body/mannequin.js';
 import { createDirector } from './body/motion.js';
+import { setWeaves } from './garment/fabric.js';
 import { createGarment } from './garment/garment.js';
+import { bottomsOf } from './garment/models.js';
 import { parseClips, sampleClip } from './body/clips.js';
+import { createForge } from './forge/client.js';
 import url from './assets/geometrie.bin?url';
 
 const q = new URLSearchParams(location.search);
@@ -18,11 +21,14 @@ const key = new DirectionalLight('#fff', 2.6); key.position.set(2, 4, 3); key.ca
 Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 });
 scene.add(key, new HemisphereLight('#fff', '#889', 0.4));
 const floor = new Mesh(new PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#8fa0c8' })); floor.receiveShadow = true; scene.add(floor);
-const geo = await loadGeometry(url);
+const geo = await loadGeometry(url); setWeaves(geo.weaves);
 const man = createMannequin(geo); scene.add(man.root);
 const type = q.get('type') ?? 'maillot';
-const garment = createGarment(type, geo.garments[type], man); scene.add(garment.group);
-man.setBottoms(geo.garments[type].bottoms, { type });
+// `forge` : le vêtement est fabriqué ici, dans un Worker, au lieu de venir du fichier.
+const forge = createForge(), piece = q.has('forge') ? await forge.garment(type, await loadGeometry('/tools/couture/couture.bin')) : geo.garments[type];
+window.forge = forge; window.geo = geo;
+const garment = createGarment(type, piece, man); scene.add(garment.group);
+man.setBottoms(bottomsOf({ type }), { type });
 garment.setDesign(type === 'maillot' ? { type, corps: '#e8412c', second: '#fff4e0', manches: '#e8412c', motif: 'rayures', numero: '10', nom: 'DATCORE', encre: '#101a33' } : { type, corps: '#f6f3ec', second: '#9db4e0', manches: '#f6f3ec', motif: 'uni' });
 const camera = new PerspectiveCamera(28, innerWidth / innerHeight, 0.05, 50);
 const director = createDirector(parseClips(await (await fetch(new URL('./assets/mouvements.bin', import.meta.url))).arrayBuffer())); const mode = q.get('mode') ?? 'idle'; director.setMode(mode);
@@ -34,7 +40,7 @@ if (q.has('sheet')) {
   const clips = parseClips(await (await fetch(q.get('src') ?? '/tools/mocap/brut.bin')).arrayBuffer()), clip = clips[name];
   const cols = Number(q.get('cols') ?? 8), rows = Math.ceil(count / cols), w = innerWidth / cols, hh = innerHeight / rows;
   camera.aspect = w / hh; camera.updateProjectionMatrix(); renderer.setScissorTest(true);
-  garment.group.visible = !q.has('nu'); garment.collar.visible = !q.has('nu');
+  garment.group.visible = !q.has('nu'); if (garment.collar) garment.collar.visible = !q.has('nu');
   for (let i = 0; i < count; i++) {
     const t = Number(start) + i * Number(step);
     for (let k = q.has('nu') ? 0 : 24; k >= 0; k--) { const s = sampleClip(clip, t - k / 60); man.apply({ pose: s, yaw: 0, walk: 0 }); if (k === 24) garment.reset(); else garment.step(1 / 60); }

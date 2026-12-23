@@ -1,10 +1,13 @@
 // Étape Défilé : mouvement, modèle, décor, effet fenêtre et téléchargements.
-import { ANIMATIONS, HAIRS, SETS, SKINS } from '../../config.js';
+import { TENDANCES } from '../../body/tendances.js';
+import { PARADE } from '../../collection.js';
+import { ANIMATIONS, MANNEQUINS, SETS } from '../../config.js';
 import { FORMATS } from '../../export/index.js';
 import { button, choices, h } from '../dom.js';
+import { createSilhouettePicker } from './silhouettes.js';
+import { createKeepBlock } from './vestiaire.js';
 
 const FOLLOW = 'Suivre ma tête avec la caméra', UNFOLLOW = 'Arrêter la caméra';
-const round = (color) => h('i', { class: 'rond', style: { '--teinte': color } });
 
 export const downloadRows = (onPick, label) => h('div', { class: 'telechargements', role: 'group', 'aria-label': label },
   Object.entries(FORMATS).map(([id, f]) => h('button', { type: 'button', class: 'fichier', onClick: () => onPick(id) }, h('b', {}, f.label), h('span', {}, f.detail))));
@@ -25,12 +28,23 @@ function createWindowControls({ store, windowMode, notify }) {
   };
 }
 
-export function createShowPanel({ store, download, windowMode, notify }) {
+// Les gestes du moment, au bout de la piste ou sur le socle. Une seule réponse à la fois, avec les mouvements de la maison.
+function createTrends({ onChange }) {
+  const group = (kind, legend) => choices({ legend, kind: 'tendances', onChange, options: Object.entries(TENDANCES).filter(([, t]) => t.kind === kind).map(([id, { label, note }]) => ({ id, label, title: note })) });
+  const groups = [group('defile', 'Tendances au défilé'), group('pose', 'Tendances en pose'), group('danse', 'Danses')], note = h('p', { class: 'aide', 'aria-live': 'polite' });
+  return {
+    root: h('div', { class: 'groupe' }, groups.map((g) => g.root), note),
+    // La note n'est réécrite que si elle change : un lecteur d'écran la relirait à chaque réglage.
+    set(id) { const text = TENDANCES[id]?.note ?? 'Des gestes relevés dans les vidéos de mode de 2026.'; groups.forEach((g) => g.set(id)); if (note.textContent !== text) note.textContent = text; },
+  };
+}
+
+export function createShowPanel({ store, download, windowMode, notify, go, vestiaire, share }) {
   const set = (key) => (value) => store.dispatch('set', { [key]: value });
   const move = choices({ legend: 'Mouvement', hideLegend: true, kind: 'bascule mouvements', options: Object.entries(ANIMATIONS).map(([id, label]) => ({ id, label })), onChange: set('animation') });
-  const skin = choices({ legend: 'Teint', kind: 'ronds', options: SKINS.map((s, i) => ({ id: i, title: s.label, content: [round(s.hex), h('span', { class: 'invisible' }, s.label)] })), onChange: set('skin') });
-  const hair = choices({ legend: 'Coiffure', kind: 'puces', options: HAIRS, onChange: set('hair') });
-  const jewelry = choices({ legend: 'Boucles d’oreilles', kind: 'puces', options: [{ id: 'sans', label: 'Sans' }, { id: 'creoles', label: 'Créoles' }, { id: 'perles', label: 'Perles' }], onChange: set('bijoux') });
+  const trends = createTrends({ onChange: set('animation') });
+  const body = createSilhouettePicker({ onChange: set('silhouette') });
+  const finish = choices({ legend: 'Mannequin', kind: 'ronds', options: MANNEQUINS.map((m) => ({ id: m.id, title: m.label, content: [h('i', { class: `rond ${m.id}`, style: { '--teinte': m.hex } }), h('span', { class: 'invisible' }, m.label)] })), onChange: set('mannequin') });
   const decor = choices({
     legend: 'Décor', kind: 'decors', onChange: set('set'),
     options: Object.entries(SETS).map(([id, s]) => ({
@@ -38,10 +52,11 @@ export function createShowPanel({ store, download, windowMode, notify }) {
     })),
   });
   const vitrine = createWindowControls({ store, windowMode, notify });
-  const root = h('div', { class: 'panneau' }, h('h2', { tabindex: '-1' }, 'Le défilé'), move.root, decor.root, skin.root, hair.root, jewelry.root, vitrine.root,
+  const keeping = createKeepBlock({ vestiaire, share, notify, go });
+  const root = h('div', { class: 'panneau' }, h('h2', { tabindex: '-1' }, 'Le défilé'), move.root, trends.root, button('Faire défiler la collection', () => go(PARADE), 'clair'), decor.root, keeping.root, body.root, finish.root, vitrine.root,
     h('h3', {}, 'Télécharger'), downloadRows((format) => download({ format }), 'Télécharger votre création'));
   return {
     root, spools: [],
-    update(state) { move.set(state.animation); skin.set(state.skin); hair.set(state.hair); jewelry.set(state.bijoux); decor.set(state.set); vitrine.update(state.window); },
+    update(state, before) { keeping.update(state, before); move.set(state.animation); trends.set(state.animation); finish.set(state.mannequin); body.set(state.silhouette); decor.set(state.set); vitrine.update(state.window); },
   };
 }

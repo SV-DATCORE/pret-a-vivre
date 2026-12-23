@@ -13,7 +13,7 @@ export function createFilm(dialog) {
   return {
     open(format) {
       abort = new AbortController();
-      title.textContent = FORMATS[format].busy; bar.value = 0; stop.hidden = format !== 'video'; view.hidden = true;
+      title.textContent = FORMATS[format].busy; bar.value = 0; stop.hidden = !FORMATS[format].cancelable; view.hidden = true;
       dialog.showModal();
       return abort.signal;
     },

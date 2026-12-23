@@ -1,0 +1,31 @@
+/* Bande de réglages du rendu réaliste : le fil d'avancement court au-dessus, comme une couture. */
+.rendu { position: fixed; z-index: 3; left: 0; right: 0; bottom: calc(clamp(168px, 25svh, 230px) + var(--pied) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr auto; gap: 4px 12px; align-items: center; padding: 8px var(--marge) 8px; background: var(--papier); color: var(--encre); }
+.rendu progress { position: absolute; inset: 0 0 auto; width: 100%; height: 2px; border: 0; background: var(--trait); appearance: none; }
+.rendu progress::-webkit-progress-bar { background: transparent; }
+.rendu progress::-webkit-progress-value { background: var(--garance-vif); transition: inline-size 0.3s linear; }
+.rendu progress::-moz-progress-bar { background: var(--garance-vif); }
+.rendu-titre { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; }
+.rendu-etat { font-weight: 700; }
+.rendu-compte { color: var(--gris); font-variant-numeric: tabular-nums; }
+.rendu-reglage { display: grid; gap: 2px; min-width: 0; }
+.rendu-reglage label, .focales legend { margin: 0; color: var(--gris); font-size: 0.72rem; font-weight: 600; }
+.rendu-reglage input { width: 100%; }
+.rendu .focales { display: none; }
+.rendu .bouton { min-height: 36px; white-space: nowrap; }
+.en-rendu .vue-griffe { display: none; }
+
+@media (min-width: 900px) {
+  .rendu { left: 28px; right: calc(408px + 28px); bottom: calc(var(--pied) + 8px); grid-template-columns: minmax(150px, 1fr) minmax(90px, 0.8fr) minmax(80px, 0.6fr) auto auto; gap: 6px 22px; padding: 14px 16px 12px 20px; }
+  .rendu-titre { grid-column: auto; display: grid; gap: 0; }
+  .rendu-compte { font-size: 0.85rem; }
+  .rendu-reglage label, .focales legend { font-size: 0.82rem; }
+  .rendu .focales { display: block; }
+  .focales .rangee { display: flex; gap: 0; }
+  .focales .choix > span { min-height: 26px; padding: 0 9px; border: 0; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+  .rendu .bouton { min-height: 44px; padding: 8px 16px; font-size: 0.92rem; }
+}
+@media (min-width: 900px) and (max-width: 1179px) { .rendu .focales { display: none; } .rendu { grid-template-columns: 1fr 1fr 1fr auto; } }
+@media (orientation: landscape) and (min-width: 600px) and (max-height: 500px) {
+  .rendu { right: 262px; bottom: var(--pied); grid-template-columns: auto 1fr 1fr auto; padding: 5px 10px; }
+  .rendu-titre { grid-column: auto; display: grid; }
+}

@@ -1,57 +1,65 @@
-import { MODELS, WAIST, bottomsOf, buttonColor, hemOf } from '../garment/models.js';
-// Modèle 3D (GLB) : mannequin habillé, squelette et trois mouvements. La marche est « sur place » (aucun déplacement de la racine).
-import { AnimationClip, BufferAttribute, CanvasTexture, Color, CylinderGeometry, DoubleSide, Scene, MeshStandardMaterial, NoColorSpace, QuaternionKeyframeTrack, SkinnedMesh, SRGBColorSpace, Vector3, VectorKeyframeTrack } from 'three';
+// Modèle 3D (GLB) : mannequin habillé, squelette, marche et poses de vitrine. La marche est « sur place » (aucun déplacement de la racine).
+import { AnimationClip, BufferAttribute, CanvasTexture, CylinderGeometry, DoubleSide, Scene, NoColorSpace, QuaternionKeyframeTrack, SkinnedMesh, SRGBColorSpace, Vector3, VectorKeyframeTrack } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { createMannequin, tailorBottom, SOCK_TOP, toGeometry } from '../body/mannequin.js';
+import { createMannequin, toGeometry } from '../body/mannequin.js';
 import { cycles } from '../body/motion.js';
+import { stitched } from '../body/piqures.js';
 import { level } from '../body/proportions.js';
-import { ARM_DIR, restPos } from '../body/skeleton.js';
-import { NAME, SKINS } from '../config.js';
+import { NAME } from '../config.js';
 import { REGION } from '../garment/atlas.js';
 import { regionAt, resolveDesign, resolvePlacements } from '../garment/design.js';
+import { wornCollar } from '../garment/garment.js';
+import { bottomsOf, buttonColor, modelOf } from '../garment/models.js';
+import { shownIn, tuckedUnder, wornPieces } from '../garment/portees.js';
+import { lifted } from '../garment/col-veste.js';
 import { fitPattern, weaveOf } from '../garment/tailoring.js';
 import { collarTone, paintBase } from '../garment/fabric.js';
 import { breathe } from './files.js';
+import { bodyTone, dressBody, plain } from './pieces.js';
+import { openButtons } from '../garment/couches.js';
 import { decalPatch, followBelow, garmentSurface, keepTriangles } from './surface.js';
+import { carried, fallsOf, fallTrack, filmCloth, mapFalls, withFalls } from './tombe.js';
 
 const TEXTURE = 2048;
-const plain = (name, color, roughness, extra = {}) => Object.assign(new MeshStandardMaterial({ color: new Color(color), roughness, metalness: 0, ...extra }), { name });
 const picture = (canvas, colorSpace) => Object.assign(new CanvasTexture(canvas), { colorSpace });
 const halfSize = (source, size) => { const c = Object.assign(document.createElement('canvas'), { width: size, height: size }); c.getContext('2d').drawImage(source, 0, 0, size, size); return c; };
 
-// Le corps caché sous les manches et sous l'ourlet est retiré : rien ne peut percer le tissu dans un autre logiciel.
-const alongArm = (p, i) => { const s = restPos('armL'); return (Math.abs(p[3 * i]) - s[0]) * ARM_DIR[0] + (p[3 * i + 1] - s[1]) * ARM_DIR[1]; };
-function tuckIn(part, design) {
-  const [base, curve] = hemOf(design), normal = toGeometry(part).attributes.normal.array, P = part.position;
-  const over = (i) => P[3 * i + 1] - base - curve * Math.min(1, P[3 * i] ** 2 * 25);
-  const position = P.map((v, k) => { const t = Math.min(1, Math.max(0, (over(Math.floor(k / 3)) + 0.004) / 0.038)); return v - normal[k] * t * t * (3 - 2 * t) * 0.034; });
-  return keepTriangles({ ...part, position, normal }, (tri) => tri.some((i) => over(i) < 0.055));
-}
-
-function dressBody(geo, kind, design, skin, add) {
-  const tone = plain('Peau', skin, 0.5), { body } = geo, legs = body.legs.position, low = (tri) => tri.every((i) => legs[3 * i + 1] < SOCK_TOP);
-  add('Buste', keepTriangles(body.torso, (tri) => tri.some((i) => body.torso.position[3*i+1] > 1.38)), tone); add('Tete', body.head, tone); add('Mains', body.hands, tone);
-  add('Bras', keepTriangles(body.arms, (tri) => tri.some((i) => { const t = alongArm(body.arms.position, i); return t > MODELS[design.type].sleeve; })), tone);
-  if (kind === 'shorts') { add('Jambes', keepTriangles(body.legs, (t) => !low(t)), tone); add('Chaussettes', keepTriangles(body.legs, low), plain('Chaussettes', design.second, 0.95)); }
-  add('Chaussures', body.shoes, plain('Chaussures', kind === 'shorts' ? '#f4f1ea' : '#43261d', kind === 'shorts' ? .62 : .34)); add('Semelles', body.soles, plain('Semelles', kind === 'shorts' ? '#ffffff' : '#251b19', .75));
-  add(kind === 'shorts' ? 'Short' : 'Pantalon', tuckIn(tailorBottom(geo.bottoms[kind], kind), design), plain('Bas', design.bas, kind === 'shorts' ? 0.84 : 0.87, { side: DoubleSide }));
-}
-
-function dressGarment({ geo, design, placements, studio, add }) {
-  const garment = studio.garments[design.type], source = geo.garments[design.type], bottom = geo.bottoms[bottomsOf(design)];
-  const part = fitPattern(source, design);
-  const surface = followBelow(garmentSurface(part), bottom, { from: level(0.99), to: level(0.87) });
+const raised = (collar) => ({ ...collar, position: lifted(collar.position, toGeometry(collar).attributes.normal.array) });
+// Une pièce de tissu : sa surface au repos, rangée sous celles qui la couvrent, puis son col et ses boutons.
+function dressPiece({ label, garment, design, role }, above, { geo, look, silhouette, add, shots }) {
+  const main = role === 'haut', { layout } = garment, source = garment.geo, bottom = main && geo.bottoms[bottomsOf(design)];
+  const part = fitPattern(source, design), under = tuckedUnder({ position: silhouette.clothe(part), simTris: part.simTris }, above);
+  const worn = { ...part, position: under.position, collar: part.collar && wornCollar(part.collar, design, silhouette, part) };
+  // Les poids et la partie rentrée se lisent sur le corps de base, puis la pièce prend sa place sur la silhouette.
+  const still = garmentSurface(part), held = bottom ? followBelow(still, bottom, { from: level(0.99), to: level(0.87) }) : still;
+  const views = (key) => shots.map(({ moves, cloths }) => ({ moves, position: cloths.get(garment)[key] }));
+  const { position, normal } = garmentSurface(worn), surface = withFalls({ ...held, position, normal }, views('surface'));
   const base = paintBase(Object.assign(document.createElement('canvas'), { width: TEXTURE, height: TEXTURE }), design, part.collarLine);
-  const relief = halfSize(garment.material.normalMap.image, TEXTURE / 2);
-  const visible = design.port === 'rentre'
-    ? keepTriangles(surface, (tri) => tri.some((i) => surface.position[i*3+1] >= WAIST || Math.abs(surface.position[i*3]) > .26))
-    : surface;
-  add(MODELS[design.type].label, visible, plain('Tissu', '#ffffff', weaveOf(design).rough, { side: DoubleSide, map: picture(base, SRGBColorSpace), normalMap: picture(relief, NoColorSpace) }));
-  add('Col', part.collar, plain('Col', collarTone(design), weaveOf(design).rough, { side: DoubleSide }));
+  const relief = halfSize(garment.material.normalMap.image, TEXTURE / 2), { rough } = weaveOf(design);
+  const seen = shownIn({ depth: (i) => under.hidden[part.simIndex[i]], height: (i) => still.position[3 * i + 1], wide: (i) => Math.abs(still.position[3 * i]), trunk: design.port === 'rentre' ? layout.trunk : null });
+  add(label, keepTriangles(surface, seen), plain(main ? 'Tissu' : label, '#ffffff', rough, { side: DoubleSide, map: picture(base, SRGBColorSpace), normalMap: picture(relief, NoColorSpace) }));
+  const named = main ? '' : ` ${label.toLowerCase()}`;
+  const sewn = withFalls(worn, views('points'));
+  if (part.collar) add(`Col${named}`, modelOf(design.type).lapel ? carried(raised(worn.collar), sewn) : worn.collar, plain(`Col${named}`, collarTone(design), rough, { side: DoubleSide }));
+  const buttons = part.buttons && openButtons(part.buttons, under.hidden);
+  if (buttons?.length) add(`Boutons${named}`, buttonRow({ ...sewn, buttons }), plain(`Boutons${named}`, buttonColor(design), .27, { metalness: .57 }));
+  if (main) placeLogos({ part, worn, surface, layout, design, look, garment, add });
+  return worn;
+}
+
+function placeLogos({ part, worn, surface, layout, design, look: { studio, placements }, garment, add }) {
   const logo = plain('Logo', '#ffffff', design.finition === 'broderie' ? 0.45 : 0.55, { transparent: true, map: picture(studio.baker.toCanvas('color'), SRGBColorSpace), normalMap: picture(studio.baker.toCanvas('normal'), NoColorSpace) });
-  const collar = { ...part.collar, normal: toGeometry(part.collar).attributes.normal.array };
-  placements.forEach((p) => add(`Logo_${p.id}`, regionAt(p.at) === REGION.collar ? decalPatch(collar, collar.index.length, p) : decalPatch(surface, part.simTris.length, p), logo));
-  if (part.buttons.length) add('Boutons', buttonRow(part), plain('Boutons', buttonColor(design), .27, { metalness: .57 }));
+  const collar = worn.collar && { ...worn.collar, normal: toGeometry(worn.collar).attributes.normal.array };
+  placements.map(garment.stretched).forEach((p) => add(`Logo_${p.id}`, regionAt(p.at, layout) === REGION.collar ? decalPatch(collar, collar.index.length, p, { layout }) : decalPatch(surface, part.simTris.length, p, { layout }), logo));
+}
+
+/** Toutes les pièces de tissu, de la plus visible à la plus couverte : chacune se range sous les précédentes. Rentré, le haut ne passe pas sous le bas, il s'arrête à la ceinture. */
+function dressGarments(studio, design, tools) {
+  const above = [];
+  for (const piece of wornPieces(studio, design).reverse()) {
+    const over = piece.role === 'haut' && design.port === 'rentre' ? above.filter((o) => o.role === 'veste') : above, { position, simTris } = dressPiece(piece, over, tools);
+    above.push({ position, simTris, role: piece.role });
+  }
 }
 
 /**
@@ -77,6 +85,19 @@ export function tidyForGltf(geometry) {
   return copy;
 }
 
+/** Tangentes prêtes pour un fichier glTF. Un triangle sans surface sur le patron n'en donne pas : on en prend une, d'équerre avec la normale. */
+export function withTangents(geometry) {
+  geometry.computeTangents();
+  const { normal, tangent } = geometry.attributes, n = new Vector3(), t = new Vector3();
+  for (let i = 0; i < tangent.count; i++) {
+    if (t.fromBufferAttribute(tangent, i).lengthSq() > 0.5) continue;
+    n.fromBufferAttribute(normal, i); t.set(1, 0, 0);
+    if (Math.abs(n.x) > 0.9) t.set(0, 1, 0);
+    t.addScaledVector(n, -t.dot(n)).normalize(); tangent.setXYZW(i, t.x, t.y, t.z, 1);
+  }
+  return geometry;
+}
+
 // Boutons réunis en une seule pièce, chacun attaché au tissu qui le porte.
 function buttonRow(part) {
   const disc = new CylinderGeometry(0.0066, 0.007, 0.003, 16).rotateX(Math.PI / 2), count = part.buttons.length / 3, n = disc.attributes.position.count;
@@ -90,7 +111,8 @@ function buttonRow(part) {
     }
     for (let i = 0; i < disc.index.count; i++) out.index[b * disc.index.count + i] = disc.index.array[i] + b * n;
   }
-  return out;
+  // Un bouton suit d'un bloc le tissu qui le porte.
+  return { ...out, ...mapFalls(part, (fall) => Float32Array.from(out.position, (_, i) => { const tri = 3 * Math.floor(i / 3 / n); return [0, 1, 2].reduce((s, v) => s + fall[3 * part.buttons[tri + v] + (i % 3)] / 3, 0); })) };
 }
 
 export function bakeClip(name, { duration, fps, at }, mannequin) {
@@ -105,30 +127,39 @@ export function bakeClip(name, { duration, fps, at }, mannequin) {
 }
 
 export async function exportModel({ studio, look, onProgress }) {
-  const { geo, clips } = studio, design = resolveDesign(look.design), kind = bottomsOf(design), skin = SKINS[look.skin].hex;
+  const { geo, clips } = studio, design = resolveDesign(look.design), kind = bottomsOf(design), tone = bodyTone(look.mannequin);
   onProgress(0.15); await breathe();
-  const mannequin = createMannequin(geo), root = mannequin.root;
-  Object.values(mannequin.meshes).forEach((m) => root.remove(m));
+  const mannequin = createMannequin(geo), root = mannequin.root, { silhouette } = studio.mannequin;
+  mannequin.setSilhouette(silhouette);
+  // Le socle reste au studio : le modèle marche.
+  root.remove(mannequin.stand.root, ...Object.values(mannequin.meshes));
   root.name = NAME; root.position.copy(new Vector3());
   mannequin.setBottoms(kind, design);
-  mannequin.setSkin(skin); mannequin.face.setHair(look.hair); mannequin.face.setJewelry(look.bijoux);
-  mannequin.bones.forEach((b) => b.children.filter((c) => c.isMesh).forEach((c) => { c.material = plain('Peau', skin, 0.5); }));
+  mannequin.bones.forEach((b) => b.children.filter((c) => c.name.startsWith('rotule')).forEach((c) => { c.material = tone; }));
   const add = (name, part, material) => {
-    const mesh = new SkinnedMesh(toGeometry(part), material);
+    const geometry = toGeometry(part), falls = fallsOf(part);
+    if (falls.length) { geometry.morphAttributes.position = falls.map((fall) => new BufferAttribute(fall, 3)); geometry.morphTargetsRelative = true; }
+    const mesh = new SkinnedMesh(geometry, material);
     mesh.name = name; mesh.bind(mannequin.skeleton, mesh.matrixWorld.identity());
     root.add(mesh);
   };
-  dressBody(geo, kind, design, skin, add);
-  dressGarment({ geo, design, placements: resolvePlacements(look.design, look.placements), studio, add });
-  onProgress(0.5); await breathe();
-  const animations = Object.entries(cycles(clips)).map(([name, cycle]) => bakeClip(name, cycle, mannequin));
-  onProgress(0.75); await breathe();
+  dressBody(silhouette.geo(geo), kind, design, tone, (name, part, material) => {
+    if (!part.trace) { add(name, silhouette.worn(part), material); return; }
+    const { uv, map } = stitched(studio.renderer, part, kind === 'trousers');
+    add(name, { ...silhouette.worn(part), uv, trace: null }, Object.assign(material, { map }));
+  }, { stiff: true });
+  const moves = cycles(clips), { shots, scores } = await filmCloth(studio, moves, wornPieces(studio, design).map(({ garment }) => garment), (p) => onProgress(0.15 + 0.45 * p));
+  dressGarments(studio, design, { geo, silhouette, add, shots, look: { studio, placements: resolvePlacements(look.design, look.placements) } });
+  onProgress(0.65); await breathe();
+  const supple = root.children.filter((c) => c.morphTargetInfluences?.length);
+  const animations = Object.entries(moves).map(([name, cycle]) => { const clip = bakeClip(name, cycle, mannequin); clip.tracks.push(...supple.map((mesh) => fallTrack(mesh, scores[name], shots.length))); return clip; });
+  onProgress(0.8); await breathe();
   // Les pièces déformées par le squelette sont à la racine de la scène glTF.
   const scene = new Scene().add(root, ...root.children.filter((c) => c.isSkinnedMesh));
   scene.traverse((o) => {
     if (!o.isMesh || !o.geometry.attributes.normal) return;
     o.geometry = tidyForGltf(o.geometry);
-    if (o.material.normalMap && o.geometry.index && o.geometry.attributes.uv) o.geometry.computeTangents();
+    if (o.material.normalMap && o.geometry.index && o.geometry.attributes.uv) withTangents(o.geometry);
   });
   const buffer = await new GLTFExporter().parseAsync(scene, { binary: true, animations });
   return { blob: new Blob([buffer], { type: 'model/gltf-binary' }), ext: 'glb' };

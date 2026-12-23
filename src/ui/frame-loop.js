@@ -12,7 +12,8 @@ export function nextRatio({ ratio, mean, max }) {
   return ratio;
 }
 
-export function createFrameLoop({ studio, insets, pickers, drawSpools }) {
+/** @param {{ steady?: () => boolean }} options `steady` : faux pendant un montage, où la lenteur ne dit rien de la machine */
+export function createFrameLoop({ studio, insets, pickers, drawSpools, steady = () => true }) {
   const best = () => Math.min(window.devicePixelRatio || 1, 2);
   let paused = true, last = 0, sum = 0, frames = 0, ratio = best(), drops = 0, handle = 0;
   const resize = () => studio.resize(innerWidth, innerHeight, ratio);
@@ -32,7 +33,7 @@ export function createFrameLoop({ studio, insets, pickers, drawSpools }) {
     const raw = (now - last) / 1000, dt = Math.min(MAX_STEP, raw);
     last = now;
     if (dt <= 0) return;
-    if (raw < STALL) judge(raw);
+    if (raw < STALL && steady()) judge(raw);
     pickers().filter((p) => p.tick(dt)).forEach(drawSpools);
     studio.advance(dt); studio.render();
   };

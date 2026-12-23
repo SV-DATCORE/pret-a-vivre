@@ -1,0 +1,47 @@
+/* Le grand défilé : la salle prend tout l'écran, le nom du passage s'y écrit en grand. */
+body[data-salle="noire"] { --sur: #ffe9e3; }
+body[data-step="grand-defile"] .ruban { display: none; }
+body[data-step="grand-defile"] .entete { right: 0; }
+body[data-step="grand-defile"] .pied { right: 0; background: none; color: var(--sur); }
+body[data-step="grand-defile"] :is(.enseigne, .outil, .pied) { transition: color 0.6s; }
+/* Quand la salle se rallume, le bas de l'écran sort du noir en dernier : le texte attend pour changer de couleur. */
+body[data-step="grand-defile"]:not([data-salle]) :is(.enseigne, .outil, .pied, .programme) { transition: color 0.4s 0.45s; }
+
+.programme { --ton: var(--sur); --contre: var(--nuit); --fond: 18 10 24; position: fixed; z-index: 2; inset: auto 0 0; display: grid; gap: 4px; padding: 56px 20px calc(var(--pied) + env(safe-area-inset-bottom) + 6px); color: var(--ton); pointer-events: none; transition: color 0.6s; }
+[data-decor="craie"]:not([data-salle]) .programme { --contre: var(--papier); --fond: 251 250 252; }
+/* Le mètre ruban est clair : sur téléphone, le texte garde un fond de salle. */
+.programme::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent, rgb(var(--fond) / 0.78) 46%); }
+.affiche { opacity: 0; transform: translateY(12px); transition: opacity 0.45s, transform 0.45s; }
+.affiche.la { opacity: 1; transform: none; transition: opacity 0.9s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.affiche h2 { margin-left: -0.04em; font-size: 3.5rem; line-height: 0.98; text-transform: uppercase; }
+.affiche .rang { font-size: 0.86rem; font-weight: 550; }
+.affiche .mot { min-height: 1.4em; font-size: 0.97rem; line-height: 1.4; }
+.passes { display: flex; margin-left: -14px; }
+.passe { position: relative; width: 38px; height: 44px; padding: 0; border: 0; background: none; color: inherit; pointer-events: auto; }
+.passe::before { content: ""; position: absolute; left: 50%; top: 50%; width: 100%; height: 1px; background: currentColor; opacity: 0.45; }
+.passe:last-child::before { display: none; }
+.passe::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: currentColor; transition: transform 0.35s, background 0.35s; }
+.passe[aria-current]::after { transform: scale(1.7); background: var(--noeud, #ff4a5a); }
+@media (hover: hover) { .passe:hover::after { transform: scale(1.45); } }
+.programme .appels { gap: 4px 22px; margin-top: 0; }
+.programme .bouton { pointer-events: auto; }
+.programme .bouton:disabled { opacity: 0.55; cursor: default; }
+.programme :focus-visible { outline: 2px solid var(--ton); outline-offset: 2px; box-shadow: none; }
+
+@media (min-width: 900px) {
+  .programme { inset: auto auto calc(var(--pied) + 30px) clamp(28px, 5vw, 84px); width: min(31rem, 36vw); gap: 10px; padding: 0; }
+  .programme::before { position: fixed; inset: auto 0 0; height: 62vh; background: radial-gradient(74% 100% at 0% 100%, rgb(var(--fond) / 0.74), transparent), linear-gradient(transparent 82%, rgb(var(--fond) / 0.6)); }
+  .affiche h2 { font-size: clamp(5rem, 8.4vw, 9rem); line-height: 0.92; }
+  .affiche .rang { font-size: 1rem; }
+  .affiche .mot { margin-top: 10px; font-size: 1.09rem; }
+  .programme .appels { margin-top: 2px; }
+}
+/* Téléphone couché : le programme tient à gauche de la piste. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .programme { inset: auto auto 22px 16px; width: 38vw; gap: 0; padding: 0; }
+  .programme::before { position: fixed; inset: auto 0 0; height: 62vh; background: radial-gradient(74% 100% at 0% 100%, rgb(var(--fond) / 0.74), transparent), linear-gradient(transparent 82%, rgb(var(--fond) / 0.6)); }
+  .affiche h2 { font-size: 2.7rem; }
+  .affiche .mot { margin-top: 2px; font-size: 0.82rem; }
+  .programme .appels { gap: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .affiche, .affiche.la { transform: none; transition: opacity 0.2s; } }

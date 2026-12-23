@@ -1,6 +1,7 @@
 // Du fichier (ou du texte) au programme de broderie et à l'image d'impression.
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three';
-import { FONTS, LOGOS } from '../config.js';
+import { EMBLEMS } from '../collection.js';
+import { FONTS } from '../config.js';
 import { removeBackground, quantize } from './quantize.js';
 import { stitchLogo } from './stitches.js';
 
@@ -92,7 +93,7 @@ async function makeLogo(logo, key) {
   let art;
   if (logo.kind === 'texte') { const c = await drawText(logo); art = squareUp(c, c.width, c.height); }
   else {
-    const image = await loadImage(logo.kind === 'demo' ? LOGOS[logo.id].src : logo.src);
+    const image = await loadImage(logo.kind === 'demo' ? EMBLEMS[logo.id].src : logo.src);
     // Un SVG se redessine à la taille voulue : seule une image en pixels peut être démesurée.
     if (!logo.vector && image.naturalWidth * image.naturalHeight > MAX_PIXELS) throw new Error('Cette image est trop grande. Réduisez-la à 5000 pixels de côté environ.');
     art = squareUp(image, image.naturalWidth || 800, image.naturalHeight || 800);

@@ -1,10 +1,10 @@
 // Galerie circulaire. Les plis sont en relief, les moulures et la lumière sont
 // calculées sur place. Le sol réutilise le profil des baies sans seconde caméra.
-import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { Color, HalfFloatType, Mesh, PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, Vector3, WebGLRenderTarget } from 'three';
 import { SETS } from '../config.js';
 import { TAPE } from './runway.js';
 
-const BAYS = 16, RADIUS = 10.8, HEIGHT = 12;
+export const BAYS = 16, RADIUS = 10.8, HEIGHT = 12;
 const TURN = 2 * Math.PI, WIDTH = TURN * RADIUS / BAYS;
 const MODES = { travail: new Vector3(1, 0, 0), craie: new Vector3(0, 1, 0), nuit: new Vector3(0, 0, 1) };
 
@@ -42,6 +42,13 @@ const common = `
 
 const vertexShader = common + `
   void main() {
+    #ifdef FLAT
+      // Une travée déroulée à plat, pour en faire une image.
+      float turn = (uv.x-.5)*width/radius;
+      world = vec3(radius*sin(turn), uv.y*${HEIGHT.toFixed(1)}, -radius*cos(turn));
+      gl_Position = vec4(uv*2.-1.,0.,1.);
+      return;
+    #endif
     world = (modelMatrix * vec4(position,1.)).xyz;
     #ifdef WALL
       vec2 p = bay(position);
@@ -62,7 +69,7 @@ const finish = `
 const wall = common + `
   float random(float k) { return fract(sin(k * 48.253) * 4375.22); }
   vec3 glass(vec2 p, float aa) {
-    vec3 sky = mix(vec3(.90,.855,.79), vec3(.59,.72,.82), smoothstep(.7,4.5,p.y));
+    vec3 sky = mix(vec3(.93,.90,.90), vec3(.70,.74,.84), smoothstep(.7,4.5,p.y));
     float window = max(line(mod(p.x,.76)-.38,.012,aa), line(p.y-spring(),.027,aa));
     window = max(window, line(p.y-1.07,.013,aa));
     vec2 fan = vec2(p.x,p.y-spring());
@@ -70,10 +77,10 @@ const wall = common + `
       float rays = abs(sin(atan(fan.x,fan.y)*6.))*length(fan)/6.;
       window = max(line(rays,.010,aa),line(length(fan)-.47,.022,aa));
     }
-    vec3 pane = mix(sky,vec3(.63,.58,.50),window*.78);
+    vec3 pane = mix(sky,vec3(.60,.58,.63),window*.78);
     float veil = smoothstep(.61,1.46,abs(p.x) + .045*p.y);
     float sheer = .84 + .08*cos(pleat(p)*1.6);
-    return mix(pane,vec3(1.,.96,.89)*sheer,veil);
+    return mix(pane,vec3(.99,.975,.985)*sheer,veil);
   }
   // Suspension de fils de lumière, avec une longueur différente par brin.
   float lights(vec2 p, float aa) {
@@ -97,7 +104,7 @@ const wall = common + `
     float satin = .60 + .22*sin(wave) + .09*sin(2.*wave-.6) + .075*cos(5.*p.x-y*.6);
     float glow = exp(-.44*y)*(.48+.52*pow(x/2.13,2.));
     vec3 metal = mix(vec3(.56,.38,.19),vec3(1.,.91,.67),.5+.5*sin(y*2.2+p.x*2.8));
-    vec3 exterior = mood.x*vec3(.075,.14,.31) + mood.y*vec3(.87,.82,.74) + mood.z*vec3(.095,.063,.11);
+    vec3 exterior = mood.x*vec3(.265,.024,.052) + mood.y*vec3(.862,.855,.878) + mood.z*vec3(.095,.063,.11);
     float flute = .5+.5*sin(x*87.);
     vec3 col = exterior * (.78 + .21*flute + .15*glow);
     // Les couches de la voussure, du creux sombre jusqu'au filet de laiton.
@@ -105,11 +112,11 @@ const wall = common + `
     metal *= .88 + .18 * cos(7.*alignment + p.y*2. + p.x);
     col = mix(col,metal,(1.-.58*mood.y)*max(line(seam-.018,.012,aa),line(seam-.185,.006,aa)));
     if (seam < 0.) {
-      vec3 blue = vec3(.155,.315,.695)*satin + vec3(.13,.24,.39)*glow;
-      blue += vec3(.08,.10,.11) * exp(-1.85*abs(y - 2.6 + .52*p.x)) * satin;
+      vec3 garance = vec3(.69,.036,.092)*satin + vec3(.33,.028,.05)*glow;
+      garance += vec3(.17,.065,.06) * exp(-1.85*abs(y - 2.6 + .52*p.x)) * satin;
       vec3 night = vec3(.17,.075,.16)*satin + vec3(.24,.07,.035)*glow;
       night += vec3(1.,.77,.42)*lights(p,aa);
-      col = mood.x*blue + mood.y*glass(p,aa) + mood.z*night;
+      col = mood.x*garance + mood.y*glass(p,aa) + mood.z*night;
       col *= .64 + .36*smoothstep(0.,.33,-seam);
     }
     float edge = abs(seam+.04);
@@ -148,15 +155,15 @@ const floor = common + `
     float paneLight = 1.-smoothstep(.76,1.72,abs(q.x));
     float soft = .04+.027*abs(q.y);
     float glint = exp(-edge/soft)*min(.85,.12/soft);
-    vec3 reflection = mood.x*vec3(.065,.14,.29)*(.44+.20*sin(pleat(q))) + mood.y*vec3(.21,.225,.26)*paneLight;
+    vec3 reflection = mood.x*vec3(.33,.03,.055)*(.44+.20*sin(pleat(q))) + mood.y*vec3(.215,.22,.25)*paneLight;
     reflection += vec3(1.,.72,.43)*glint*(mood.z + .22*mood.x);
     col += reflection*(1.-smoothstep(3.,9.,q.y));
-    col += vec3(.16,.18,.23)*exp(-.17*r*r)*(1.-mood.y);
+    col += (mood.x*vec3(.21,.075,.085) + mood.z*vec3(.16,.18,.23))*exp(-.17*r*r);
     // Bandes de soleil et ombres des meneaux dans le salon de jour.
     vec2 pane = vec2(mod(p.y+.46*p.x+1.9,3.8)-1.9, p.x-.42*p.y);
     float sun = (1.-smoothstep(1.18,1.52,abs(pane.x))) * (1.-smoothstep(1.6,3.4,abs(pane.y)));
     sun *= smoothstep(.0,.14,abs(mod(pane.x+.36,.72)-.36));
-    col += vec3(.15,.14,.11)*sun*mood.y*(.84+.16*sin(.9*time+p.y));
+    col += vec3(.15,.135,.125)*sun*mood.y*(.84+.16*sin(.9*time+p.y));
     float rings = max(line(r-1.43,.009,aa),line(r-1.49,.003,aa));
     col = mix(col,vec3(.82,.68,.45),rings*.72*(1.-openTape));
     // Les points lumineux se découvrent au passage du rouleau.
@@ -176,7 +183,19 @@ export function createGallery(scene) {
   base.position.y = -0.006;
   scene.add(facade, base);
   const tones = Object.keys(MODES).map((key) => new Vector3().setFromColor(new Color(SETS[key].floor).convertLinearToSRGB()));
+  let sheet = null;
   return {
+    /** Couleur de la pierre au sol, en sRGB. */
+    stone,
+    /** Image d'une travée du mur, telle qu'on la voit depuis le podium. Sert au rendu réaliste. */
+    bay(renderer, width = 1024, height = 2048) {
+      sheet ??= new WebGLRenderTarget(width, height, { type: HalfFloatType, generateMipmaps: false, wrapS: RepeatWrapping });
+      const flat = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({ vertexShader, uniforms, fragmentShader: wall, defines: { FLAT: 1 } })), eye = new PerspectiveCamera(), before = renderer.getRenderTarget();
+      flat.frustumCulled = false; eye.position.set(0, 1.3, 1.5);
+      renderer.setRenderTarget(sheet); renderer.render(new Scene().add(flat), eye); renderer.setRenderTarget(before);
+      flat.geometry.dispose(); flat.material.dispose();
+      return sheet.texture;
+    },
     animate(t, elapsed) { uniforms.openTape.value = t; uniforms.time.value = elapsed; },
     transition(name) {
       const start = mood.clone();

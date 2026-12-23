@@ -1,0 +1,56 @@
+{
+  "elancee": {
+    "stature": 181,
+    "poitrine": 86,
+    "taille": 62,
+    "hanches": 88
+  },
+  "naturelle": {
+    "stature": 174,
+    "poitrine": 90,
+    "taille": 70,
+    "hanches": 98
+  },
+  "sablier": {
+    "stature": 176,
+    "poitrine": 93,
+    "taille": 62,
+    "hanches": 104
+  },
+  "ronde": {
+    "stature": 172,
+    "poitrine": 111,
+    "taille": 95,
+    "hanches": 119
+  },
+  "athletique": {
+    "stature": 178,
+    "poitrine": 91,
+    "taille": 62,
+    "hanches": 89
+  },
+  "elance": {
+    "stature": 187,
+    "poitrine": 98,
+    "taille": 71,
+    "hanches": 88
+  },
+  "classique": {
+    "stature": 184,
+    "poitrine": 99,
+    "taille": 75,
+    "hanches": 92
+  },
+  "muscle": {
+    "stature": 185,
+    "poitrine": 109,
+    "taille": 78,
+    "hanches": 97
+  },
+  "costaud": {
+    "stature": 182,
+    "poitrine": 115,
+    "taille": 100,
+    "hanches": 109
+  }
+}

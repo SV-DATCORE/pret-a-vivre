@@ -28,7 +28,7 @@ export async function onSet(studio, { w, h, shot }, work) {
     return await work({
       canvas,
       // Photographie la scène et y pose la signature.
-      shoot() { studio.render(); ctx.drawImage(renderer.domElement, 0, 0, w, h); sign(ctx, w, h); return canvas; },
+      shoot(draw = studio.render) { draw(); ctx.drawImage(renderer.domElement, 0, 0, w, h); sign(ctx, w, h); return canvas; },
     });
   } finally {
     studio.rig.film(null);
@@ -41,7 +41,7 @@ function sign(ctx, w, h) {
   ctx.save();
   ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(6,36,58,.55)'; ctx.shadowBlur = size * 0.6;
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `400 ${Math.round(size * 1.7)}px "Bagel Fat One"`; ctx.textAlign = 'left'; ctx.fillText(NAME, m, h - m);
+  ctx.font = `300 ${Math.round(size * 2.3)}px "Big Shoulders Display Variable"`; ctx.textAlign = 'left'; ctx.fillText(NAME.toUpperCase(), m, h - m);
   ctx.font = `600 ${size}px "Archivo Variable"`; ctx.textAlign = 'right'; ctx.fillText(SIGNATURE, w - m, h - m);
   ctx.restore();
 }

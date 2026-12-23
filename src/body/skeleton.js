@@ -47,3 +47,6 @@ export const BONE_INDEX = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
 export const bonePos = (name) => BONES[BONE_INDEX[name]].pos;
 const REST = BONES.map((b) => humanize(b.pos));
 export const restPos = (name) => REST[BONE_INDEX[name]];
+
+/** Zones du corps, un bit chacune : une pièce de tissu peut en heurter plusieurs. */
+export const HITS = { buste: 1, brasG: 2, brasD: 4, cuisses: 8, mollets: 16, pieds: 32 };

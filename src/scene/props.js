@@ -1,28 +1,63 @@
-// Accessoires de couture géants (src/assets/accessoires.glb, modélisés avec sculta).
-import { Color, Group, Mesh, MeshPhysicalMaterial } from 'three';
+// Outils de couture géants (src/assets/accessoires.glb, façonnés et cuits dans Blender par tools/outils).
+import { BufferAttribute, Color, Group, Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import url from '../assets/accessoires.glb?url';
 
-const LOOK = {
-  bois: { color: '#d8a56b', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.45 }, hetre: { color: '#e3b983', roughness: 0.5, clearcoat: 0.3 }, hetre_fonce: { color: '#c08a52', roughness: 0.46, clearcoat: 0.35 },
-  acier: { color: '#dfe4ec', metalness: 1, roughness: 0.17 }, argent: { color: '#cfd6e2', metalness: 1, roughness: 0.24 }, laiton: { color: '#e2b04c', metalness: 1, roughness: 0.26 },
-  bouton: { color: '#f7bd16', roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.2 }, fil: { color: '#e2382d', roughness: 0.5, sheen: 0.7, sheenRoughness: 0.35 },
-  tete: { color: '#e2382d', roughness: 0.14, clearcoat: 1 }, boitier: { color: '#f6f3ec', roughness: 0.3, clearcoat: 0.5 }, gomme: { color: '#16233f', roughness: 0.6 },
-};
-export const look = (name, patch = {}) => new MeshPhysicalMaterial({ ...LOOK[name], ...patch });
+const SHARP = 8, KEPT = ['position', 'normal', 'uv', 'color'];
+let library = {};
+
+/** Une matière de l'atelier, à personnaliser librement : bois, laiton, acier, fil, velours, émail… */
+export function look(name, patch = {}) {
+  if (!library[name]) throw new Error(`Matière introuvable : ${name}`);
+  const material = library[name].clone();
+  material.setValues(patch);
+  return material;
+}
+
+// Nombres à virgule et repère de la scène : les pièces d'un même outil se réunissent sans surprise.
+function plain({ geometry, matrixWorld }) {
+  const g = geometry.clone();
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.attributes[name];
+    if (!KEPT.includes(name)) { g.deleteAttribute(name); continue; }
+    if (a.isInterleavedBufferAttribute || a.normalized) {
+      const out = new Float32Array(a.count * a.itemSize);
+      for (let i = 0; i < out.length; i++) out[i] = a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize);
+      g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+    }
+  }
+  return g.applyMatrix4(matrixWorld);
+}
+
+export function gather(scene) {
+  scene.updateMatrixWorld(true);
+  const parts = {}, materials = {};
+  for (const node of scene.children) {
+    const meshes = [];
+    node.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    if (!meshes.length) continue;
+    const pieces = meshes.map(plain);
+    parts[node.name] = { geometry: pieces.length > 1 ? mergeGeometries(pieces, true) : pieces[0], looks: meshes.map((m) => m.material.name) };
+    for (const { material } of meshes) {
+      if (material.userData.rugosite) material.roughness = material.userData.rugosite;
+      for (const map of [material.map, material.normalMap, material.roughnessMap]) if (map) map.anisotropy = SHARP;
+      materials[material.name] = material;
+    }
+  }
+  return { parts, materials };
+}
 
 export async function loadProps() {
-  const { scene } = await new GLTFLoader().loadAsync(url);
-  scene.updateMatrixWorld(true);
-  const parts = {};
-  scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const name = [o.name, o.parent?.name].find((n) => n && !/^mesh/i.test(n)).replace(/(_mesh|\.\d+)$/, '');
-    parts[name] = { geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), look: o.material.name };
-  });
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  const { parts, materials } = gather(scene);
+  library = materials;
+  // Un outil peut réunir plusieurs matières : elles restent partagées tant qu'on n'en donne pas une autre.
   const make = (name, material) => {
     if (!parts[name]) throw new Error(`Accessoire introuvable : ${name}`);
-    const mesh = new Mesh(parts[name].geometry, material ?? look(parts[name].look in LOOK ? parts[name].look : 'bois'));
+    const { geometry, looks } = parts[name], own = looks.map((l) => materials[l]);
+    const mesh = new Mesh(geometry, material ?? (own.length > 1 ? own : own[0]));
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;

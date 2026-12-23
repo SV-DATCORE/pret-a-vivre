@@ -1,0 +1,79 @@
+/* Commandes de la vue 3D : posées sur la scène, sans cadre, à la couleur du décor. */
+.vue { position: fixed; z-index: 2; inset: 0; pointer-events: none; color: var(--sur); }
+:is([data-vue="argile"], [data-vue="fil"], [data-vue="argile"] body, [data-vue="fil"] body) { --sur: #2a0f17; --noeud: #a50a1b; }
+.vue > * { position: absolute; pointer-events: auto; }
+.vue-coin { top: calc(var(--entete) + 14px); right: 10px; display: grid; justify-items: center; gap: 6px; }
+.vue-cote { top: calc(var(--entete) + 18px); left: 8px; display: grid; gap: 10px; }
+.vue-pas, .vue-griffe { display: grid; gap: 2px; }
+.vue-griffe { padding-top: 10px; border-top: 1px solid color-mix(in srgb, currentColor 40%, transparent); }
+
+.repere { width: 74px; height: 74px; overflow: visible; touch-action: none; cursor: grab; user-select: none; }
+.repere:active { cursor: grabbing; }
+.repere-fond { fill: currentColor; opacity: 0; transition: opacity 0.2s; }
+.repere:hover .repere-fond { opacity: 0.12; }
+.axe { stroke-width: 1.8; stroke-linecap: round; }
+.x { --axe: #e2495a; } .y { --axe: #8bb04a; } .z { --axe: #5b94e6; }
+.axe { stroke: var(--axe); }
+.bout { cursor: pointer; }
+.bout.plein circle { fill: var(--axe); }
+.bout.creux circle { fill: color-mix(in srgb, var(--axe) 34%, transparent); stroke: var(--axe); stroke-width: 1.3; }
+.bout text { fill: #1d0d14; font: 700 9.5px/1 var(--texte); pointer-events: none; }
+.bout:hover circle { stroke: currentColor; stroke-width: 1.6; }
+.bout:focus-visible { outline: none; }
+.bout:focus-visible circle { stroke: currentColor; stroke-width: 2.4; }
+
+.modes .rangee { display: grid; gap: 0; }
+.modes .choix > span, .vue-outil { display: grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 500; transition: transform 0.18s; }
+.modes .choix > span { opacity: 0.66; }
+.modes .choix:hover > span { opacity: 1; }
+.modes .choix input:checked + span { background: none; color: inherit; opacity: 1; }
+.modes .choix input:checked + span svg { transform: scale(1.18); }
+.modes .choix input:checked + span::after { content: ""; position: absolute; right: -1px; width: 2px; height: 20px; background: var(--noeud, currentColor); }
+.modes .choix { position: relative; display: block; }
+.modes .choix > span { position: relative; }
+.modes .choix input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -2px; }
+.vue svg:not(.repere) { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.18s; }
+.vue svg .plein { fill: currentColor; stroke: none; }
+.vue svg .doux { opacity: 0.38; }
+.vue svg .eclat { stroke: var(--creux, #7a0a18); stroke-width: 1.8; }
+[data-decor="craie"] .vue, [data-vue="argile"] .vue, [data-vue="fil"] .vue { --creux: #f6f3f7; }
+.mode-nom { display: none; }
+.vue-outil:hover:not(:disabled) svg { transform: scale(1.14); }
+.vue-outil:disabled { opacity: 0.34; cursor: default; }
+.vue-outil[aria-pressed="true"] { background: var(--papier); color: var(--garance); }
+.touches-aide { display: none; font: 300 1.35rem/1 var(--titre); }
+
+/* Transformation en cours : la valeur et la manière de finir. */
+.en-transformation #scene { cursor: none; }
+.vue-etat { left: 50%; bottom: calc(clamp(168px, 25svh, 230px) + var(--pied) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; background: var(--papier); color: var(--encre); font-size: 0.8rem; white-space: nowrap; }
+.vue-etat output { min-width: 3.6em; font-variant-numeric: tabular-nums; }
+.vue-conseil { display: none; color: var(--gris); }
+
+.touches { inset: auto; margin: 0; left: 62px; top: calc(var(--entete) + 30px); padding: 18px 22px 20px; border: 0; background: var(--papier); color: var(--encre); }
+.touches h2 { margin-bottom: 12px; font-size: 1.9rem; font-weight: 200; line-height: 1; text-transform: uppercase; }
+.touches dl { display: grid; grid-template-columns: auto auto; gap: 7px 22px; margin: 0; font-size: 0.88rem; }
+.touches dt { font-weight: 700; }
+.touches dd { margin: 0; color: var(--gris); }
+
+@media (min-width: 900px) {
+  .vue { right: 408px; }
+  .vue-coin { top: calc(var(--entete) + 6px); right: 26px; gap: 10px; }
+  .vue-cote { top: calc(var(--entete) + 12px); left: 20px; }
+  .repere { width: 92px; height: 92px; }
+  .modes .choix > span, .vue-outil { width: 40px; height: 40px; }
+  .vue svg:not(.repere) { width: 24px; height: 24px; }
+  .touches-aide { display: grid; }
+  .vue-etat { bottom: calc(var(--pied) + 22px); gap: 16px; padding: 6px 8px 6px 20px; font-size: 0.95rem; }
+  .vue-conseil { display: inline; }
+  .touches { left: 74px; }
+}
+@media (orientation: landscape) and (min-width: 600px) and (max-height: 500px) {
+  .vue { right: 262px; }
+  .vue-coin { top: calc(var(--entete) + 4px); right: 6px; grid-auto-flow: column; align-items: start; }
+  .repere { width: 60px; height: 60px; }
+  .modes .choix > span, .vue-outil { width: 30px; height: 30px; }
+  .vue-cote { top: calc(var(--entete) + 6px); }
+  .vue-etat { bottom: calc(var(--pied) + 8px); }
+  .touches-aide { display: none; }
+}
+.modes .choix input:disabled + span { opacity: 0.26; cursor: default; }

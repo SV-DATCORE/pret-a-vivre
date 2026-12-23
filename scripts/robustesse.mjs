@@ -17,7 +17,7 @@ await page.addInitScript(() => {
     window.streams.push(s); return s;
   };
 });
-await page.goto(base);
+await page.goto(`${base}#tenue`);
 await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 90000 });
 const tab = (name) => page.getByRole('button', { name, exact: true }).first().click();
 const notice = () => page.locator('#avis').textContent();
@@ -29,7 +29,7 @@ const follow = page.getByRole('button', { name: 'Suivre ma tête avec la caméra
 await effect.click(); await follow.click();
 await page.getByRole('button', { name: 'Arrêter la caméra' }).waitFor({ timeout: 20000 }); await page.waitForTimeout(2000);
 check('caméra allumée à la demande, et elle le reste', (await live()) === 1);
-await tab('Logo'); await page.waitForTimeout(500);
+await tab('Griffe'); await page.waitForTimeout(500);
 check('caméra éteinte en quittant le défilé', (await live()) === 0);
 await tab('Défilé'); await page.waitForTimeout(1500);
 await follow.click(); await page.waitForTimeout(300); await effect.click(); await page.waitForTimeout(2500);
@@ -37,7 +37,7 @@ check('caméra éteinte si l’effet est coupé pendant la demande', (await live
 await effect.click(); await follow.click(); await page.waitForTimeout(4000);
 await page.evaluate(() => { const [t] = window.streams.at(-1).getTracks(); t.stop(); t.dispatchEvent(new Event('ended')); });
 check('caméra débranchée : message et bouton à jour', (await notice()).includes('s’est arrêtée') && await follow.isVisible());
-await tab('Logo'); await page.waitForTimeout(500);
+await tab('Griffe'); await page.waitForTimeout(500);
 
 await page.locator('#nom-logo').fill(String.fromCharCode(0x200b)); await page.waitForTimeout(1500);
 check('texte vide refusé avec un message', (await notice()).includes('vide'));
@@ -45,7 +45,7 @@ check('le logo précédent est gardé', await page.evaluate(() => window.store.g
 await page.locator('#nom-logo').fill('Atelier'); await page.waitForTimeout(2500);
 check('texte normal brodé', await page.evaluate(() => window.store.get().logo.text === 'Atelier'));
 
-await page.getByRole('button', { name: 'Habiller le mannequin' }).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Poser sur la tenue' }).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
 check('le clavier repart du titre', await page.evaluate(() => document.activeElement.tagName === 'H2' && document.activeElement.textContent === 'La tenue'));
 await page.evaluate(() => { const { store } = window; store.dispatch('setDesign', { type: 'maillot' }); store.dispatch('set', { tab: 'flocage' }); });
 const name = page.locator('#flocage-nom');
@@ -72,13 +72,15 @@ const before = await page.evaluate(() => ({ logo: window.store.get().logo, step:
 await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="red"/></svg>'], 'x.svg', { type: 'image/svg+xml' })); window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true })); history.back(); });
 await page.waitForTimeout(1500);
 check('rien ne change pendant un tournage', await page.evaluate((b) => document.querySelector('#tournage').open && JSON.stringify(b.logo) === JSON.stringify(window.store.get().logo) && b.step === window.store.get().step, before));
-await page.getByRole('button', { name: 'Annuler' }).click();
+await page.locator('#tournage').getByRole('button', { name: 'Annuler' }).click();
 await page.waitForFunction(() => !document.querySelector('#tournage').open, null, { timeout: 60000 });
 check('annulation propre', await page.evaluate(() => !window.loop.paused));
 
 // SVG sans type déclaré, et image démesurée.
 const drop = (type) => page.evaluate((kind) => { const data = new DataTransfer(); data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="3" fill="red"/></svg>'], 'rond.svg', { type: kind })); window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true })); }, type);
-await drop(''); await page.waitForTimeout(2500);
+// Hors de l'étape Griffe, l'atelier demande d'abord ce qu'on fait de l'image.
+const asGriffe = () => page.getByRole('button', { name: /^Une griffe/ }).click({ timeout: 8000 });
+await drop(''); if (await page.evaluate(() => window.store.get().step !== 'logo')) await asGriffe(); await page.waitForTimeout(2500);
 check('SVG sans type accepté', await page.evaluate(() => window.store.get().logo.kind === 'fichier' && window.store.get().step === 'logo'));
 await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="20000" height="20000" viewBox="0 0 9 9"><rect x="2" y="2" width="5" height="5" fill="navy"/></svg>'], 'grand.svg', { type: 'image/svg+xml' })); window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true })); });
 await page.waitForTimeout(3000);

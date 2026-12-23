@@ -1,0 +1,23 @@
+// Les tenues de référence du vestiaire : chacune doit passer les contrôles, dans toutes les poses.
+export const TENUES = {
+  crayon: { type: 'chemise', port: 'rentre', bottom: 'crayon', corps: 'craie', manches: 'craie', bas: 'encre' },
+  plissee: { type: 'tee', port: 'libre', bottom: 'plissee', corps: 'craie', manches: 'craie', bas: 'garance' },
+  godets: { type: 'polo', port: 'rentre', bottom: 'godets', corps: 'encre', manches: 'encre', bas: 'craie' },
+  etages: { type: 'tunique', port: 'rentre', bottom: 'etages', corps: 'craie', manches: 'craie', bas: 'craie' },
+  sirene: { type: 'chemise', port: 'rentre', bottom: 'sirene', toile: 'brillant', corps: 'encre', manches: 'encre', bas: 'encre' },
+  asymetrique: { type: 'chemise', port: 'libre', bottom: 'asymetrique', corps: 'craie', manches: 'craie', bas: 'encre' },
+  traine: { type: 'tee', port: 'rentre', bottom: 'traine', toile: 'brillant', corps: 'craie', manches: 'craie', bas: 'craie' },
+  cigarette: { type: 'polo', port: 'rentre', bottom: 'cigarette', corps: 'craie', manches: 'craie', bas: 'noir' },
+  large: { type: 'chemise', port: 'rentre', bottom: 'large', corps: 'craie', manches: 'craie', bas: 'garance' },
+  combinaison: { type: 'tunique', port: 'rentre', bottom: 'combinaison', corps: 'emeraude', manches: 'emeraude', bas: 'noir' },
+  bustier: { type: 'bustier', bottom: 'crayon', corps: 'garance', bas: 'noir' },
+  corset: { type: 'bustier', bottom: 'large', corps: 'ivoire', bas: 'ivoire', tissu: 'brillant' },
+  blouse: { type: 'blouse', bottom: 'cigarette', corps: 'craie', manches: 'craie', bas: 'encre' },
+  tzigane: { type: 'blouse', port: 'rentre', bottom: 'etages', corps: 'ivoire', manches: 'ivoire', bas: 'garance' },
+  lavalliere: { type: 'chemisier', port: 'rentre', bottom: 'crayon', corps: 'ivoire', manches: 'ivoire', bas: 'noir' },
+  raglan: { type: 'raglan', bottom: 'large', corps: 'craie', manches: 'encre', bas: 'encre' },
+  tailleur: { type: 'chemise', port: 'rentre', bottom: 'cigarette', veste: 'blazer', surtout: 'encre', corps: 'craie', manches: 'craie', bas: 'encre' },
+  smoking: { type: 'bustier', bottom: 'large', veste: 'blazer', surtout: 'noir', drap: 'brillant', corps: 'garance', bas: 'noir' },
+  manteau: { type: 'chemise', port: 'rentre', bottom: 'cigarette', veste: 'manteau', surtout: 'garance', corps: 'craie', manches: 'craie', bas: 'noir' },
+  redingote: { type: 'tunique', port: 'rentre', bottom: 'large', veste: 'manteau', surtout: 'noir', drap: 'mat', corps: 'craie', manches: 'craie', bas: 'craie' },
+};

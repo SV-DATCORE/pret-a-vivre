@@ -1,0 +1,69 @@
+// Les pièces du vestiaire : hauts, bas souples et vestes. Chacune a son fichier, chargé une seule fois, quand on la choisit.
+import { fileOf, isDraped } from '../garment/souples.js';
+import { drapedType, enrollDraped, isLate, isVeste, MODELS, vesteOf, vesteType } from '../garment/models.js';
+
+const MISSING = 'Cette pièce n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
+
+/**
+ * Un rayon : des pièces chargées à la demande. Un chargement raté se retente au choix suivant.
+ * @param {{ files: Record<string, string>, load: (url: string) => Promise<object>, has: (kind: unknown) => boolean, file?: (kind: string) => string, make: (name: string, geo: object) => object }} options
+ *   `has` : ce nom est-il de ce rayon ; `file` : fichier de la pièce ; `make` : la prépare une fois chargée
+ */
+function createShelf({ files, load, has, file = (kind) => kind, make }) {
+  const asked = new Map(), ready = new Map();
+  return {
+    has,
+    /** La pièce si elle est déjà là, `null` sinon. @param {string|null|undefined} kind */
+    get: (kind) => (has(kind) ? ready.get(file(kind)) : null) ?? null,
+    /** Toutes celles qui sont prêtes. */
+    all: () => [...ready.values()],
+    /** Charge une pièce. @returns {Promise<object|null>} `null` si elle n'est pas de ce rayon */
+    open(kind) {
+      if (!has(kind)) return Promise.resolve(null);
+      const name = file(kind);
+      if (!asked.has(name)) {
+        asked.set(name, load(files[name]).then((geo) => {
+          const piece = make(name, geo);
+          ready.set(name, piece);
+          return piece;
+        }).catch((e) => { asked.delete(name); throw new Error(MISSING, { cause: e }); }));
+      }
+      return asked.get(name);
+    },
+  };
+}
+
+/**
+ * @param {{ files: Record<string, string>, load: (url: string) => Promise<object>, dress: (type: string, geo: object) => object, geo: { garments: Record<string, object> }, garments: Record<string, object>, open: (type: string) => void }} studio
+ *   `dress` : prépare une pièce portée avec une autre ; `open` : prépare un haut à son premier essayage
+ */
+export function createDressing({ files, load, dress, geo, garments, open }) {
+  const shelf = (options) => createShelf({ files, load, ...options });
+  return {
+    tops: shelf({ has: isLate, make(type, part) { geo.garments[type] = part; if (!Object.hasOwn(garments, type)) open(type); return MODELS[type]; } }),
+    drapes: shelf({ has: isDraped, file: fileOf, make(kind, part) { enrollDraped(kind, part); return dress(drapedType(kind), part); } }),
+    vestes: shelf({ has: isVeste, make: (kind, part) => dress(vesteType(kind), part) }),
+  };
+}
+
+/**
+ * La veste à montrer : celle qu'on demande si elle est prête, sinon celle d'avant, tant qu'elle va avec la tenue.
+ * @param {object} design @param {string|null} worn veste portée @param {(kind: string) => boolean} ready @returns {string|null}
+ */
+export function shownVeste(design, worn, ready) {
+  const asked = vesteOf(design);
+  return !asked || ready(asked) ? asked : (worn && vesteOf({ ...design, veste: worn })) ?? null;
+}
+
+/**
+ * La création telle qu'on peut la montrer : tant qu'un haut se charge, le mannequin garde ce qu'il porte.
+ * @param {{ tops: ReturnType<typeof createShelf> }} dressing @param {object} base création de départ, toujours prête
+ */
+export function createPatience({ tops }, base) {
+  let last = base;
+  return (look) => {
+    const waits = tops.has(look.design.type) && !tops.get(look.design.type);
+    if (!waits) last = look.design;
+    return waits ? { ...look, design: last } : look;
+  };
+}

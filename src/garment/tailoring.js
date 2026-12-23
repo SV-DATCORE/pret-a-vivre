@@ -1,41 +1,44 @@
 import { smoothstep } from '../core/sdf.js';
-import { MODELS, WAIST } from './models.js';
+import { isDrapedType, isImported, isMoulded, layoutOf, WAIST } from './models.js';
+import { isVesteType } from './vestes.js';
 
 export const FITS = { droite: 'Droite', cintree: 'Cintrée', ample: 'Ample' };
 export const TRIMS = { simple: 'Classique', filet: 'Passepoil', contraste: 'Contraste' };
+// `cloth` règle le mouvement. Les vêtements sont livrés déjà tombés dans Blender : `gravity` est la petite part de poids qu'il reste à sentir,
+// `hold` la tenue des plis cousus, plus forte dans un tissu raide.
 export const WEAVES = {
   chemise: {
     uni: {
       label: 'Popeline', weave: 'popeline', rough: .78, sheen: .30, sheenRough: .56, sheenLift: .22,
-      spec: .26, scale: 112, bump: .22, grain: .045, roughVar: .06, foldAmp: 1.05,
-      cloth: { bend: .24, stretch: .97, squash: .68, damp: .978, gravity: .95, follow: .011 },
+      spec: .26, tile: .0085, bump: .22, grain: .045, roughVar: .06, foldAmp: 1.05,
+      cloth: { bend: .24, stretch: .97, squash: .68, damp: .978, gravity: .076, follow: .011, hold: .35 },
     },
     mat: {
       label: 'Lin', weave: 'lin', rough: .93, sheen: .18, sheenRough: .78, sheenLift: .14,
-      spec: .16, scale: 52, bump: .42, grain: .095, roughVar: .10, foldAmp: 1.22,
-      cloth: { bend: .30, stretch: .98, squash: .74, damp: .973, gravity: 1.08, follow: .010 },
+      spec: .16, tile: .015, bump: .42, grain: .095, roughVar: .10, foldAmp: 1.22,
+      cloth: { bend: .30, stretch: .98, squash: .74, damp: .973, gravity: .086, follow: .010, hold: .42 },
     },
     brillant: {
       label: 'Satin', weave: 'satin', rough: .50, sheen: .92, sheenRough: .34, sheenLift: .34,
-      spec: .44, scale: 145, bump: .11, grain: .035, roughVar: .08, foldAmp: .92,
-      cloth: { bend: .07, stretch: .95, squash: .46, damp: .985, gravity: 1.02, follow: .008 },
+      spec: .44, tile: .008, bump: .11, grain: .035, roughVar: .08, foldAmp: .92,
+      cloth: { bend: .07, stretch: .95, squash: .46, damp: .985, gravity: .082, follow: .008, hold: .22 },
     },
   },
   maillot: {
     uni: {
       label: 'Jersey', weave: 'jersey', rough: .85, sheen: .46, sheenRough: .68, sheenLift: .18,
-      spec: .19, scale: 112, bump: .21, grain: .042, roughVar: .06, foldAmp: .92,
-      cloth: { bend: .11, stretch: .89, squash: .50, damp: .980, gravity: 1.00, follow: .009 },
+      spec: .19, tile: .011, bump: .21, grain: .042, roughVar: .06, foldAmp: .92,
+      cloth: { bend: .11, stretch: .89, squash: .50, damp: .980, gravity: .08, follow: .009, hold: .25 },
     },
     mat: {
       label: 'Piqué', weave: 'pique', rough: .89, sheen: .30, sheenRough: .68, sheenLift: .18,
-      spec: .22, scale: 48, bump: .44, grain: .085, roughVar: .11, foldAmp: .98,
-      cloth: { bend: .21, stretch: .93, squash: .64, damp: .977, gravity: 1.06, follow: .011 },
+      spec: .22, tile: .01, bump: .44, grain: .085, roughVar: .11, foldAmp: .98,
+      cloth: { bend: .21, stretch: .93, squash: .64, damp: .977, gravity: .085, follow: .011, hold: .35 },
     },
     brillant: {
       label: 'Mesh', weave: 'mesh', rough: .62, sheen: .46, sheenRough: .52, sheenLift: .24,
-      spec: .32, scale: 56, bump: .38, grain: .110, roughVar: .12, foldAmp: .85,
-      cloth: { bend: .08, stretch: .91, squash: .48, damp: .984, gravity: .86, follow: .008 },
+      spec: .32, tile: .015, bump: .38, grain: .110, roughVar: .12, foldAmp: .85,
+      cloth: { bend: .08, stretch: .91, squash: .48, damp: .984, gravity: .069, follow: .008, hold: .22 },
     },
   },
 };
@@ -45,144 +48,79 @@ WEAVES.tunique = {
   ...WEAVES.chemise,
   uni: {
     label: 'Sergé', weave: 'serge', rough: .76, sheen: .36, sheenRough: .54, sheenLift: .22,
-    spec: .28, scale: 76, bump: .30, grain: .065, roughVar: .08, foldAmp: 1.08,
-    cloth: { bend: .28, stretch: .97, squash: .72, damp: .975, gravity: 1.14, follow: .012 },
+    spec: .28, tile: .009, bump: .30, grain: .065, roughVar: .08, foldAmp: 1.08,
+    cloth: { bend: .28, stretch: .97, squash: .72, damp: .975, gravity: .091, follow: .012, hold: .40 },
   },
 };
-export const weaveOf = ({ type, tissu }) => WEAVES[type][tissu] ?? WEAVES[type].uni;
+// La jupe se balance lentement, comme un pendule de sa longueur.
+const SWAY = { gravity: .06, follow: .004, hold: .45 };
+WEAVES.robe = Object.fromEntries(Object.entries({
+  ...WEAVES.chemise,
+  uni: { ...WEAVES.tunique.uni, label: 'Crêpe', rough: .84, sheen: .30, bump: .20, grain: .040, foldAmp: 1.15, cloth: { bend: .20, stretch: .97, squash: .70, damp: .980 } },
+}).map(([id, weave]) => [id, { ...weave, cloth: { ...weave.cloth, ...SWAY } }]));
+// Une jupe est coupée dans un sergé de laine, un crêpe ou un satin. Même balancement que celle de la robe.
+WEAVES.jupe = { uni: WEAVES.robe.uni, mat: { ...WEAVES.robe.mat, label: 'Lainage', weave: 'serge', rough: .87, tile: .009, bump: .32, grain: .065 }, brillant: WEAVES.robe.brillant };
+// Une veste est coupée dans un drap de laine, un tweed ou un satin. Un tissu épais bouge moins et tient ses plis.
+const HEAVY = { bend: .55, stretch: .99, squash: .90, damp: .966, gravity: .070, follow: .014, hold: .55 };
+WEAVES.veste = {
+  uni: { ...WEAVES.jupe.mat, label: 'Drap de laine', tile: .010, bump: .26, cloth: HEAVY },
+  mat: { ...WEAVES.chemise.mat, label: 'Tweed', tile: .020, bump: .62, grain: .16, cloth: HEAVY },
+  brillant: { ...WEAVES.robe.brillant, label: 'Satin duchesse', cloth: { ...HEAVY, bend: .40, hold: .45 } },
+};
+/** Matières d'un modèle. Une tenue importée se coupe dans celles de la robe ; un modèle sans fiche prend la popeline de la chemise. */
+export const weavesOf = (type) => WEAVES[type] ?? (isDrapedType(type) ? WEAVES.jupe : isVesteType(type) ? WEAVES.veste : isImported(type) ? WEAVES.robe : WEAVES.chemise);
+export const weaveOf = ({ type, tissu }) => { const own = weavesOf(type); return own[tissu] ?? own.uni; };
 
-// Recalculer la forme de repos avant la simulation. Les emmanchures, le col
-// et les coordonnées du patron restent communs aux trois coupes.
-export function cutPosition(position, coupe) {
-  if (coupe !== 'ample' && coupe !== 'cintree') return position;
-  const out = position.slice();
-  for (let i = 0; i < position.length; i += 3) {
-    const x = position[i], y = position[i + 1], z = position[i + 2];
-    const torso = (1 - smoothstep(.21, .265, Math.abs(x))) * (1 - smoothstep(1.21, 1.39, y));
-    const waist = Math.exp(-(((y - 1.112) / .142) ** 2));
-    const ease = torso * (coupe === 'ample' ? .145 + .06 * waist : -.158 * waist);
-    out[i] *= 1 + ease;
-    out[i + 2] = z * (1 + .66 * ease);
+const STEP = 2e-5; // pas des écarts entre deux façons de porter un haut, en mètres : même valeur dans tools/couture/fabrique.py
+// Liberté du tissu juste au-dessus de la ceinture, quand le haut est rentré.
+const TUCKED_SLACK = { droite: .020, ample: .026, cintree: .014 };
+
+/**
+ * Creux du tissu, de 0 à 1 : un point plus bas que ses voisins est au fond d'un pli, donc à l'ombre.
+ * @param {Float32Array} position @param {Uint32Array} tris
+ */
+export function hollows(position, tris) {
+  const n = position.length / 3, normal = new Float32Array(position.length), sum = new Float32Array(n), count = new Uint8Array(n);
+  const edges = [];
+  for (let t = 0; t < tris.length; t += 3) {
+    const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]], at = (i, k) => position[3 * i + k];
+    const u = [0, 1, 2].map((k) => at(b, k) - at(a, k)), v = [0, 1, 2].map((k) => at(c, k) - at(a, k));
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const i of [a, b, c]) for (let k = 0; k < 3; k++) normal[3 * i + k] += face[k];
+    edges.push(a, b, b, c, c, a);
   }
-  return out;
+  for (let e = 0; e < edges.length; e += 2) for (const [i, j] of [[edges[e], edges[e + 1]], [edges[e + 1], edges[e]]]) {
+    const d = [0, 1, 2].map((k) => position[3 * j + k] - position[3 * i + k]), N = normal.subarray(3 * i, 3 * i + 3);
+    sum[i] += (d[0] * N[0] + d[1] * N[1] + d[2] * N[2]) / ((Math.hypot(...d) * Math.hypot(...N)) || 1);
+    count[i]++;
+  }
+  return sum.map((v, i) => Math.min(1, Math.max(0, (v / (count[i] || 1) - .015) * 5)));
 }
 
-// Centre et ouverture intérieure de la ceinture du pantalon au niveau du bord supérieur (y = 1,048 m).
-const WAIST_ZC = -.008;
-const superRadius = (x, dz, rx, rz) => Math.max(.001, (Math.abs(x / rx) ** 2.3 + Math.abs(dz / rz) ** 2.3) ** (1 / 2.3));
-
-// Le pan rentre proprement dans l'ouverture du pantalon, sans marche autour de la ceinture.
-// Au-dessus, le tissu forme un léger blousant qui retombe vers la taille avec des plis rayonnants,
-// plus calmes sur la patte de boutonnage devant et plus souples sur les flancs et dans le dos.
+/**
+ * Le haut dans sa coupe et sa façon d'être porté, tel que Blender l'a simulé. Rentré, le pan est tenu par la ceinture.
+ * @param {object} source pièce de geometrie.bin ; `drapes` : écarts avec la coupe droite sortie, par « coupe-port »
+ * @param {{ type: string, coupe?: string, port?: string }} design
+ */
 export function fitPattern(source, design) {
-  const cut = cutPosition(source.position, design.coupe);
-  const count = cut.length / 3;
-  const coupe = design.coupe ?? 'droite';
-  if (design.port !== 'rentre') {
-    const fold = new Float32Array(count);
-    const hemGain = coupe === 'ample' ? 0.32 : coupe === 'cintree' ? 0.10 : 0.20;
-    for (let i = 0; i < cut.length; i += 3) {
-      const x = cut[i], y = cut[i + 1], z = cut[i + 2];
-      if (y > 1.16 || Math.abs(source.position[i]) > .26) continue;
-      const a = Math.atan2(x, z - WAIST_ZC);
-      const env = smoothstep(1.16, .89, y) * (.45 + .55 * Math.pow(Math.abs(Math.sin(a * .5)), .75));
-      const flute = .55 * Math.sin(6 * a + .35) + .45 * Math.sin(9 * a - .85 + 1.4 * y);
-      fold[i / 3] = Math.min(.55, Math.max(0, -flute) * env * hemGain);
-    }
-    return { ...source, position: cut, fold };
-  }
-  const position = cut.slice(), slack = source.slack.slice(), fold = new Float32Array(count);
-  const hasPlacket = Boolean(MODELS[design.type]?.buttons);
-  const baseEase = coupe === 'ample' ? .0068 : coupe === 'cintree' ? .0018 : .0042;
-  const pleatBase = coupe === 'ample' ? .0074 : coupe === 'cintree' ? .0030 : .0050;
-  const droopMax = coupe === 'ample' ? .0024 : coupe === 'cintree' ? .0008 : .0015;
-  const maxTuckSlack = coupe === 'ample' ? .026 : coupe === 'cintree' ? .014 : .020;
-
-  for (let i = 0; i < position.length; i += 3) {
-    let x = cut[i], y = cut[i + 1], z = cut[i + 2];
-    const h = y - WAIST;
-    if (h >= .34 || Math.abs(source.position[i]) > .26) continue;
-    // Au-dessus de la zone de rentré (h >= 0.25), seule la transition douce de slack continue vers le buste.
-    if (h >= .25) {
-      const upperBlend = smoothstep(.18, .34, h);
-      slack[i / 3] = Math.min(slack[i / 3], maxTuckSlack * (1 - upperBlend) + slack[i / 3] * upperBlend);
-      continue;
-    }
-    let dz = z - WAIST_ZC;
-    const a = Math.atan2(x, dz);
-    // En coupe ample rentrée, on calme l'arrondi devant le ventre pour garder l'aisance sur les flancs et le dos.
-    if (coupe === 'ample' && dz > 0) {
-      const bellyTrim = 1 - .065 * Math.exp(-(((y - 1.11) / .135) ** 2)) * Math.max(0, Math.cos(a));
-      dz *= bellyTrim;
-    }
-    // Ouverture intérieure du pantalon : 4-5 mm sous le bord extérieur du pantalon (0.174 / 0.109),
-    // puis resserrée doucement sous la ceinture pour ne jamais traverser le bas.
-    const aboveClip = smoothstep(-.006, .016, h);
-    const rx0 = .161 + .0075 * aboveClip;
-    const rz0 = .0975 + .0065 * aboveClip;
-    const r = superRadius(x, dz, rx0, rz0);
-
-    // Transition haute et fluide depuis le buste jusqu'à la ceinture : aucun bourrelet sec.
-    const cinch = 1 - smoothstep(.015, .23, h);
-    const aboveRim = smoothstep(.016, .044, h);
-    const excess = Math.max(0, r - 1);
-
-    // Calme sur la patte de boutonnage devant, plus généreux sur les flancs et aux reins.
-    const frontCalm = hasPlacket ? .18 + .82 * smoothstep(.08, .40, Math.abs(a)) : .52 + .48 * smoothstep(.05, .36, Math.abs(a));
-    const flank = .32 + .68 * Math.pow(Math.abs(Math.sin(a * .5)), .72);
-    const lumbar = .20 * Math.exp(-(((Math.abs(a) - 2.65) / .58) ** 2));
-    const zone = frontCalm * (flank + lumbar);
-
-    // Plis verticaux rayonnants bien résolus par le maillage (5, 7 et 9 ondes),
-    // qui s'évasent doucement en montant depuis la ceinture.
-    const fan = a + .20 * Math.sin(a) * Math.min(1, Math.max(0, h) / .18);
-    const wave = .50 * Math.sin(5 * fan + .34) + .33 * Math.sin(7 * fan - .82 + 1.6 * h) + .17 * Math.sin(9 * fan + 1.48 - 1.2 * h);
-    const shaped = wave - .22 * (wave * wave - .35);
-
-    const pleatEnv = aboveRim * Math.exp(-(((h - .086) / .084) ** 2));
-    const blouseEnv = aboveRim * Math.exp(-(((h - .068) / .058) ** 2));
-
-    // L'ampleur réelle du patron nourrit naturellement les plis et le léger blousant.
-    const gather = 1 + Math.min(.65, excess * 1.9);
-    const pleat = pleatBase * gather * zone * shaped * pleatEnv;
-    const blouse = baseEase * (1 + Math.min(.45, excess * 1.2)) * zone * blouseEnv;
-
-    // On resserre vers l'ouverture de ceinture sans jamais gonfler une coupe cintrée au-dessus.
-    const targetR = r < 1 ? 1 + (r - 1) * (1 - cinch * .88) : 1 + (r - 1) * (1 - cinch);
-    let scale = targetR / r + (pleat + blouse) / .168;
-    // Juste à l'entrée du pantalon, aucun pli ne doit déborder hors de la ceinture.
-    if (h < .028) {
-      const cap = (1.01 / r) * (1 - smoothstep(.015, .028, h)) + scale * smoothstep(.015, .028, h);
-      scale = Math.min(scale, cap);
-    }
-
-    position[i] = x * scale;
-    position[i + 2] = WAIST_ZC + dz * scale;
-
-    // Très légère retombée douce sur les crêtes, sans jamais tasser le maillage verticalement.
-    if (h > .022) {
-      const droop = droopMax * gather * zone * blouseEnv * (.55 + .45 * Math.max(0, shaped));
-      position[i + 1] = Math.max(WAIST + .020, y - droop);
-    }
-
-    // Profondeur des creux de plis + ombre douce d'encastrement contre la ceinture (utilisée par le shader).
-    const valley = Math.max(0, -shaped) * pleatEnv * zone * (.65 + .35 * Math.min(1, gather - .7));
-    const tuckContact = Math.exp(-Math.max(0, h - .015) / .028) * smoothstep(-.004, .016, h) * .42;
-    fold[i / 3] = Math.min(1, valley * .92 + tuckContact);
-
-    // Bloqué sous le bord supérieur du pantalon ; tension progressive jusqu'au buste pour éviter toute cassure médiane.
-    const tuckGate = smoothstep(.016, .20, h);
-    const upperBlend = smoothstep(.18, .34, h);
-    slack[i / 3] = h <= .016 ? 0 : Math.min(slack[i / 3], maxTuckSlack * tuckGate * (1 - upperBlend) + slack[i / 3] * upperBlend);
-  }
-
-  const buttons = source.buttons.filter((_, i) => {
-    const a = i - (i % 3);
-    return source.position[source.buttons[a] * 3 + 1] > WAIST + .033;
+  const { coupe = 'droite', port = 'libre' } = design, drape = source.drapes?.[`${coupe}-${port}`], { trunk } = layoutOf(design.type);
+  const position = drape ? source.position.map((v, i) => v + drape[i] * STEP) : source.position, fold = hollows(position, source.simTris);
+  // Baleiné, un bustier fait corps avec le buste : s'il flottait, fût-ce d'un millimètre, la poitrine passerait au travers en marchant.
+  if (isMoulded(design.type)) return { ...source, position, fold, slack: source.slack.map((free, i) => free * (1 - smoothstep(0, .03, position[3 * i + 1] - WAIST))) };
+  if (port !== 'rentre') return { ...source, position, fold };
+  const slack = source.slack.map((free, i) => {
+    const h = position[3 * i + 1] - WAIST;
+    if (h >= .34 || Math.abs(source.position[3 * i]) > trunk) return free;
+    if (h <= .016) return 0;
+    // Tenu sous la ceinture, le tissu se libère peu à peu jusqu'au buste.
+    const upper = smoothstep(.18, .34, h);
+    return Math.min(free, TUCKED_SLACK[coupe] * smoothstep(.016, .20, h) * (1 - upper) + free * upper);
   });
+  const buttons = source.buttons?.filter((_, i) => position[source.buttons[i - (i % 3)] * 3 + 1] > WAIST + .033);
   return { ...source, position, slack, buttons, fold };
 }
 
+/** Pose une matière : reflets, armure à l’échelle de la feuille de patron, et profondeur des plis. */
 export function applyWeave({ material, collarMaterial, uniforms, detailFor }, design) {
   const weave = weaveOf(design);
   for (const m of [material, collarMaterial]) {
@@ -192,7 +130,7 @@ export function applyWeave({ material, collarMaterial, uniforms, detailFor }, de
     if ('specularIntensity' in m && weave.spec != null) m.specularIntensity = weave.spec;
     m.sheenColor.set(design.corps).lerp(white, weave.sheenLift ?? .18);
   }
-  uniforms.uDetailScale.value = weave.scale;
+  uniforms.uDetailScale.value = layoutOf(design.type).size / weave.tile;
   uniforms.uDetailAmp.value = weave.bump;
   if (uniforms.uDetail && detailFor) uniforms.uDetail.value = detailFor(weave.weave);
   if (uniforms.uWeaveGrain) uniforms.uWeaveGrain.value = weave.grain ?? .05;

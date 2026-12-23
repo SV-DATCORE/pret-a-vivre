@@ -24,7 +24,7 @@ let serial = 0;
 export function choices({ legend, options, onChange, multiple = false, kind = 'ruban', hideLegend = false }) {
   const name = `choix-${++serial}`;
   const items = options.map((option) => {
-    const input = h('input', { type: multiple ? 'checkbox' : 'radio', name, value: String(option.id), onChange: () => onChange(option.id, input.checked) });
+    const input = h('input', { type: multiple ? 'checkbox' : 'radio', name, value: String(option.id), 'aria-label': option.name, onChange: () => onChange(option.id, input.checked) });
     return { id: option.id, input, label: h('label', { class: 'choix', title: option.title }, input, h('span', {}, option.content ?? option.label)) };
   });
   const root = h('fieldset', { class: `choix-groupe ${kind}` }, h('legend', { class: hideLegend ? 'invisible' : '' }, legend), h('div', { class: 'rangee' }, items.map((i) => i.label)));

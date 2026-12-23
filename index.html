@@ -3,25 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>%NOM% : votre logo prend vie sur une tenue en 3D</title>
-  <meta name="description" content="Importez votre logo, regardez-le se broder fil par fil, posez-le sur l’un des cinq hauts et faites défiler la tenue en 3D. Fiche designer, image, vidéo et modèle 3D à télécharger.">
-  <meta name="theme-color" content="#2f57c9">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f7bd16'/%3E%3Cg fill='%2306243a'%3E%3Ccircle cx='11.5' cy='11.5' r='2.4'/%3E%3Ccircle cx='20.5' cy='11.5' r='2.4'/%3E%3Ccircle cx='11.5' cy='20.5' r='2.4'/%3E%3Ccircle cx='20.5' cy='20.5' r='2.4'/%3E%3C/g%3E%3C/svg%3E">
+  <title>%NOM%, atelier de haute couture en 3D</title>
+  <meta name="description" content="Suivez le fil rouge d’une maison de couture, de la toile au podium, puis habillez votre mannequin en 3D. Importez un dessin ou une photo : la tenue se coud sous vos yeux. Coupe, matière, couleurs, griffe brodée et défilé. Fiche designer, image, vidéo et modèle 3D à télécharger.">
+  <meta name="theme-color" content="#8f0a1a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23a50a1b'/%3E%3Cpath d='M3 25C9 25 9 12 16 9' fill='none' stroke='%23ffe5df' stroke-width='1.6'/%3E%3Cpath d='M22 3 10 29' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='19.4' cy='8.7' rx='1' ry='2.9' transform='rotate(24.8 19.4 8.7)' fill='%23a50a1b'/%3E%3C/svg%3E">
 </head>
-<body data-step="accueil">
-  <canvas id="scene" tabindex="0" aria-label="Atelier en 3D. Flèches pour tourner autour, touches plus et moins pour zoomer."></canvas>
+<body data-step="accueil" data-ton="garance" data-halte="seuil">
+  <canvas id="scene" tabindex="0" aria-label="Visite de la maison en 3D. Flèches haut et bas pour suivre le fil."></canvas>
 
   <header class="entete">
-    <button type="button" class="enseigne" id="enseigne" aria-label="%NOM%, retour à l’accueil">%NOM%</button>
+    <button type="button" class="enseigne" id="enseigne" aria-label="%NOM%, retour au seuil">%NOM%</button>
     <nav class="ruban" aria-label="Étapes" id="etapes"></nav>
     <div class="outils" id="outils"></div>
   </header>
 
   <main id="atelier">
     <section class="accueil" id="accueil">
-      <h1 tabindex="-1">Votre logo prend vie sous vos yeux.</h1>
-      <p>Il se brode fil par fil, se pose sur l’un des cinq hauts, puis défile devant vous.</p>
-      <div class="appels" id="appels"></div>
+      <h1 class="invisible" tabindex="-1">%NOM%, atelier de haute couture en 3D</h1>
+      <article class="halte" data-halte="seuil">
+        <h2 class="voix">Suivez le fil.</h2>
+        <p>Une maison de couture se visite ici, du premier point au podium. Au bout, un buste attend votre pièce.</p>
+        <div class="appels">
+          <button type="button" class="bouton lumiere" data-vers="aiguille">Entrer dans la maison</button>
+          <button type="button" class="bouton trait" data-etape="tenue">Aller droit à l’atelier</button>
+        </div>
+      </article>
+      <article class="halte" data-halte="aiguille">
+        <h2 class="voix">Tout part d’une aiguille.</h2>
+        <p>Son chas est assez haut pour qu’on y passe debout. De l’autre côté, les robes sont encore blanches.</p>
+      </article>
+      <article class="halte" data-halte="toile">
+        <h2 class="invisible">La toile</h2>
+        <p>Avant la soie, on monte la robe en coton écru et on la bâtit au fil rouge. Cette première version s’appelle une toile.</p>
+      </article>
+      <article class="halte" data-halte="couleur">
+        <h2 class="invisible">La couleur</h2>
+        <p>Six robes, six bains. <span class="lie">Touchez-en</span> une&nbsp;: elle change de teinture.</p>
+        <p class="bain" role="status"></p>
+      </article>
+      <article class="halte" data-halte="defile">
+        <h2 class="invisible">Le défilé</h2>
+        <p>La salle s’éteint, les flashs partent. Dans l’atelier, votre mannequin défile aussi, dans la tenue que vous lui aurez faite.</p>
+        <div class="appels">
+          <button type="button" class="bouton lumiere" data-etape="grand-defile">Voir le grand défilé</button>
+        </div>
+      </article>
+      <article class="halte" data-halte="atelier">
+        <h2 class="invisible">La vôtre</h2>
+        <p>Le buste est nu. Robe, tunique, chemise, polo, maillot ou <span class="lie">T-shirt&nbsp;:</span> choisissez la pièce, sa coupe, sa matière et ses couleurs. Ou posez votre dessin : il est coupé, monté et teint sur le mannequin.</p>
+        <div class="appels">
+          <button type="button" class="bouton lumiere" data-etape="tenue">Ouvrir l’atelier</button>
+          <button type="button" class="bouton trait" data-dessin>Coudre mon dessin</button>
+          <button type="button" class="bouton trait" data-vers="seuil">Revoir la visite</button>
+        </div>
+      </article>
+      <p class="invite" aria-hidden="true"><span class="souris">Faites défiler</span><span class="doigt">Glissez vers le haut</span></p>
+      <nav class="fil" aria-label="Haltes de la visite"></nav>
     </section>
     <aside class="etiquette" id="panneau" aria-label="Réglages" hidden></aside>
   </main>
@@ -30,14 +67,14 @@
     <p>Powered by <a href="https://svdatcore.com" target="_blank" rel="noopener">SV&nbsp;DATCORE</a></p>
   </footer>
 
+  <div class="voile" id="voile" aria-hidden="true"></div>
   <div class="rideau" id="rideau" role="status">
-    <p class="rideau-nom">%NOM%</p>
+    <p class="voix" id="couture-texte">On enfile l’aiguille…</p>
     <div class="couture" id="couture"><i></i></div>
-    <p id="couture-texte">On enfile l’aiguille…</p>
   </div>
   <div class="avis" id="avis" role="alert" hidden></div>
   <dialog class="tournage" id="tournage" aria-labelledby="tournage-titre"></dialog>
-  <noscript><p class="sans-js">L’atelier a besoin de JavaScript pour afficher la 3D.</p></noscript>
+  <noscript><p class="sans-js">La maison a besoin de JavaScript pour afficher la 3D.</p></noscript>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

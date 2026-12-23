@@ -5,6 +5,11 @@
   "type": "module",
   "scripts": {
     "bake": "node scripts/bake.mjs",
+    "mannequin": "node scripts/mannequin.mjs",
+    "silhouettes": "node scripts/silhouettes.mjs",
+    "couture": "node scripts/couture.mjs",
+    "mouvements": "node scripts/mouvements.mjs",
+    "outils": "node scripts/outils.mjs",
     "dev": "vite --port 5199 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 5198 --strictPort",
@@ -16,13 +21,13 @@
     "@fontsource/graduate": "^5.3.1",
     "@fontsource/yellowtail": "^5.3.1",
     "mediabunny": "^1.66.8",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "three-mesh-bvh": "0.9.18"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^5.1.2",
     "gltf-validator": "^2.0.0-dev.3.10",
     "playwright-core": "^1.66.0",
-    "sculta-3d": "0.4.7",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }

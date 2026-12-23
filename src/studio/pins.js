@@ -26,7 +26,7 @@ export function createPins(scene) {
     update(garment, spot) {
       root.visible = Boolean(spot);
       if (!spot) { known = null; return; }
-      const points = CORNERS.map((c) => fromLocal(c, spot)), key = `${garment.type} ${points.join()}`;
+      const points = CORNERS.map((c) => fromLocal(c, spot, garment.layout.size)), key = `${garment.type} ${points.join()}`;
       if (key !== known) { faces = [spot.at, ...points].map((p) => garment.find(p)); known = key; }
       const center = garment.locate(spot.at, spot.width, spot.angle, faces[0]);
       root.visible = Boolean(center);
@@ -35,7 +35,7 @@ export function createPins(scene) {
       pins.forEach((pin, i) => {
         pin.children[0].scale.setScalar(bead);
         const own = faces[i + 1] && garment.locate(points[i], 1, 0, faces[i + 1]);
-        pin.visible = Boolean(own) && regionAt(points[i]) === regionAt(spot.at);
+        pin.visible = Boolean(own) && regionAt(points[i], garment.layout) === regionAt(spot.at, garment.layout);
         if (!pin.visible) return;
         pin.position.setFromMatrixPosition(own);
         normal.setFromMatrixColumn(center, 2).normalize();

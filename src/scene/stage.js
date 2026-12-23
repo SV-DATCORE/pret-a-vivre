@@ -1,13 +1,23 @@
 // Plateau : galerie, lumières, ambiances et grands accessoires autour du podium.
-import { AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, PlaneGeometry, PMREMGenerator, ShaderMaterial, ShadowMaterial, SpotLight, Vector3 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, PlaneGeometry, ShaderMaterial, ShadowMaterial, SpotLight, Vector3 } from 'three';
 import { SETS, hexOf } from '../config.js';
 import { createHaberdashery } from './mercerie.js';
 import { createGallery } from './gallery.js';
+import { filterLight, GAIN } from './lumiere.js';
+import { look } from './props.js';
 import { lerp } from '../core/sdf.js';
 import { createRope } from './rope.js';
 
 export const PODIUM_TOP = 0.078;
+// Relief du bouton qui sert de podium, dans son repère : le creux, le rebord, et les deux brins de fil qui le cousent.
+const DISH = 0.80, RIM = { radius: 1, top: 0.103 }, STITCH = { x: 0.44, z: 0.46, y: 0.104, radius: 0.034 };
+/** Hauteur du bouton à un endroit, `-Infinity` à côté. Une traîne se pose dessus. @param {number} x @param {number} z */
+export function podiumHeight(x, z) {
+  const away = Math.hypot(x, z), beside = Math.abs(Math.abs(z) - STITCH.z);
+  if (away > RIM.radius) return -Infinity;
+  if (beside < STITCH.radius && Math.abs(x) < STITCH.x) return STITCH.y + Math.sqrt(STITCH.radius ** 2 - beside ** 2);
+  return away > DISH ? RIM.top : PODIUM_TOP;
+}
 const SUNK = -0.09;
 
 const beam = () => new ShaderMaterial({
@@ -16,12 +26,9 @@ const beam = () => new ShaderMaterial({
   fragmentShader: 'varying float vH; varying vec3 vN, vV; uniform float uPower; uniform vec3 uTint; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uTint, uPower * edge * smoothstep(0.0, 0.85, vH) * 0.2); }',
 });
 
-export function createStage(scene, renderer, props) {
-  const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(room, 0.05).texture;
-  room.dispose();
-  pmrem.dispose();
+/** @param {object} panorama lumière de lumière (scene/lumiere.js) */
+export function createStage(scene, renderer, props, panorama) {
+  scene.environment = filterLight(renderer, panorama);
   const wall = new Color(SETS.travail.wall);
   scene.background = wall;
 
@@ -38,7 +45,7 @@ export function createStage(scene, renderer, props) {
   scene.add(ground, key, key.target, rim, rim.target, sky, spot, spot.target, ...cones);
 
   // Podium : un bouton de chemise, cousu au plateau par deux brins parallèles.
-  const podium = new Group(), button = props.make('bouton'), stitches = [-1, 1].map((s) => {
+  const podium = new Group(), button = props.make('bouton', look('bouton')), stitches = [-1, 1].map((s) => {
     const r = createRope({ radius: 0.034, segments: 72, sides: 14, color: '#f6f3ec' });
     r.shape((t, o) => { const u = (t - 0.5) * 2, k = Math.abs(u), flat = Math.min(1, k / 0.8), down = Math.max(0, (k - 0.8) / 0.2); o.set(Math.sign(u) * (0.4 * flat + 0.06 * Math.sin(down * Math.PI / 2)), 0.104 - 0.2 * (1 - Math.cos(down * Math.PI / 2)), s * 0.46); });
     r.mesh.receiveShadow = true;
@@ -59,14 +66,23 @@ export function createStage(scene, renderer, props) {
     mood.spot = s; mood.key = mix('key'); mood.ambient = mix('ambient');
     transition(t);
     ground.material.color.copy(dark.copy(wall).multiplyScalar(0.12)); ground.material.opacity = lerp(0.34, 0.6, s);
-    key.intensity = mood.key; rim.intensity = lerp(0.9, 2.2, s); sky.intensity = mood.ambient * 0.8; scene.environmentIntensity = mood.ambient; spot.intensity = s * 69;
+    key.intensity = mood.key; rim.intensity = lerp(0.9, 1.8, s); sky.intensity = mood.ambient * 0.8; scene.environmentIntensity = mood.ambient * GAIN; spot.intensity = s * 38;
     cones.forEach((c) => { c.material.uniforms.uPower.value = s; c.visible = s > 0.01; });
   };
   paint(1);
 
   return {
-    podium, props, spools: workshop.spools, wall,
+    podium, props, panorama, gallery, lamps: { key, rim, spot }, spools: workshop.spools, wall,
+    /** Hauteur du sol sous un point : le podium s'il est là, le plateau sinon. */
+    floor(x, z) {
+      if (!podium.visible) return 0;
+      const dx = x - podium.position.x, dz = z - podium.position.z, c = Math.cos(podium.rotation.y), s = Math.sin(podium.rotation.y);
+      return Math.max(0, podium.position.y + podiumHeight(dx * c - dz * s, dx * s + dz * c));
+    },
     get top() { return podium.position.y + PODIUM_TOP; },
+    /** Part de lumière ambiante du décor en cours. */
+    get ambient() { return mood.ambient; },
+    get staging() { return workshop.staging; },
     // Change d'ambiance en fondu ; `timeline` vient du studio.
     setMood(name, timeline, duration = 1.1) {
       if (!Object.hasOwn(SETS, name)) return;
