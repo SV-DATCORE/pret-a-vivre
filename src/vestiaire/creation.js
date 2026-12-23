@@ -4,16 +4,20 @@ import { EMBLEMS } from '../collection.js';
 import { FINISHES, FONTS, MANNEQUINS, SETS, THREADS } from '../config.js';
 import { HAUT, ROBE } from '../garment/atlas.js';
 import { wrapAngle, ZONES } from '../garment/design.js';
+import { couponOf, WIDTH } from '../garment/coupon.js';
 import { PATTERNS } from '../garment/fabric.js';
 import { isDraped } from '../garment/souples.js';
-import { isVeste, MODELS, PORTS, tucks } from '../garment/models.js';
+import { isVeste, MODELS, PORTS, retouchable, trimmable, tucks } from '../garment/models.js';
+import { trimmed } from '../garment/garnitures.js';
+import { PIECES, within } from '../garment/retouches.js';
+import { ETOFFES } from '../garment/etoffes.js';
 import { FITS, TRIMS, WEAVES } from '../garment/tailoring.js';
 import { clamp } from '../core/sdf.js';
 import { actions, INITIAL } from '../state.js';
 import { KEPT } from '../vue/historique.js';
 
-const SHEETS = [HAUT.name, ROBE.name], FREE = /^libre-[1-9]\d{0,2}$/, HEX = /^#[0-9a-f]{6}$/i;
-const LONGEST_TEXT = 40, MOST_ZONES = 24, REACH = [-1, 3], WIDTH = [0.005, 0.5];
+const SHEETS = [HAUT.name, ROBE.name], FREE = /^libre-[1-9]\d{0,2}$/, HEX = /^#[0-9a-f]{6}$/i, BOLT = /^[0-9a-z]{8,14}$/;
+const LONGEST_TEXT = 40, MOST_ZONES = 24, REACH = [-1, 3], SPREAD = [0.005, 0.5];
 export const LONGEST_NAME = 40;
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -23,8 +27,8 @@ const listed = (list) => (v) => list.some((x) => x.id === v);
 const thread = listed(THREADS);
 const BOTTOMS = ['trousers', 'shorts'];
 const DESIGN = {
-  port: among(PORTS), coupe: among(FITS), tissu: among(WEAVES.chemise), galon: among(TRIMS), motif: among(PATTERNS), finition: among(FINISHES),
-  bottom: (v) => BOTTOMS.includes(v) || isDraped(v), toile: among(WEAVES.jupe), veste: isVeste, drap: among(WEAVES.veste), surtout: thread,
+  port: among(PORTS), coupe: among(FITS), tissu: among({ ...WEAVES.chemise, ...ETOFFES }), galon: among(TRIMS), motif: among(PATTERNS), finition: among(FINISHES),
+  bottom: (v) => BOTTOMS.includes(v) || isDraped(v), toile: among({ ...WEAVES.jupe, ...ETOFFES }), veste: isVeste, drap: among({ ...WEAVES.veste, ...ETOFFES }), surtout: thread,
   poche: (v) => typeof v === 'boolean', corps: thread, second: thread, manches: thread, bas: thread,
 };
 const ROOM = { mannequin: listed(MANNEQUINS), silhouette: listed(SILHOUETTES), set: among(SETS) };
@@ -35,16 +39,38 @@ const words = (v, most) => (typeof v === 'string' ? v.replace(/[\p{C}\s]+/gu, ' 
 /** Une pièce que l'atelier sait recoudre seul. Une tenue importée (`imported`) dépend d'un fichier que rien ne garde encore. */
 export const portable = (type) => among(MODELS)(type) && !MODELS[type].imported;
 
+/** Les retouches, dans les bornes de chaque pièce. L'ourlet d'un haut rentré est gardé : il ressort avec lui. */
+function altered(design, raw) {
+  if (!isObject(raw)) return design;
+  const out = { ...design, port: 'libre' }, kept = PIECES.flatMap((piece) => { const own = within(Object.hasOwn(raw, piece) ? raw[piece] : null, retouchable(piece === 'haut' ? out : design, piece)); return Object.keys(own).length ? [[piece, own]] : []; });
+  return kept.length ? { ...design, retouches: Object.fromEntries(kept) } : design;
+}
+
+/** Les finitions que chaque pièce accepte. Celles que cache un haut, rentré ou sorti, sont gardées comme son ourlet : elles reviennent avec l'autre porté. */
+function finished(design, raw) {
+  if (!isObject(raw)) return design;
+  const kept = PIECES.flatMap((piece) => { const own = trimmed(Object.hasOwn(raw, piece) ? raw[piece] : null, trimmable(design, piece, true)); return Object.keys(own).length ? [[piece, own]] : []; });
+  return kept.length ? { ...design, garnitures: Object.fromEntries(kept) } : design;
+}
+
+/** Le tissu du visiteur : son nom, sa teinte et ses pièces. L'image voyage à part, comme celle d'un logo ; sans elle, la pièce garde sa teinte. */
+function readCoupon(raw) {
+  if (!isObject(raw) || typeof raw.teinte !== 'string' || !HEX.test(raw.teinte) || !Number.isFinite(raw.large) || !Array.isArray(raw.sur)) return null;
+  return { ...(typeof raw.id === 'string' && BOLT.test(raw.id) && { id: raw.id }), teinte: raw.teinte.toLowerCase(), large: clamp(raw.large, WIDTH.least, WIDTH.most), sur: PIECES.filter((piece) => raw.sur.includes(piece)) };
+}
+/** La même création, sans l'image de son tissu : elle ne quitte pas l'appareil. */
+export const withoutCloth = (creation) => { const { coupon } = creation.design; if (!coupon?.id) return creation; const { id: _, ...rest } = coupon; return { ...creation, design: { ...creation.design, coupon: rest } }; };
+
 function readDesign(raw) {
   const { design: base } = INITIAL, zones = Array.isArray(raw.zones) ? raw.zones.slice(0, MOST_ZONES).filter((z) => typeof z === 'string' && (Object.hasOwn(ZONES, z) || FREE.test(z))) : [];
-  const design = { ...base, ...readAll(DESIGN, raw, base), type: raw.type, zones: [...new Set(zones)] };
-  const worn = tucks(design.type) ? design : { ...design, port: 'libre' };
+  const coupon = readCoupon(raw.coupon), design = { ...base, ...readAll(DESIGN, raw, base), type: raw.type, zones: [...new Set(zones)], ...(coupon && { coupon }) };
+  const worn = finished(altered(tucks(design.type) ? design : { ...design, port: 'libre' }, raw.retouches), raw.garnitures);
   return actions.setLettering({ design: worn }, { nom: words(raw.nom, LONGEST_TEXT), numero: words(raw.numero, LONGEST_TEXT) }).design;
 }
 
 function readSpot(raw) {
   if (!isObject(raw) || !Array.isArray(raw.at) || raw.at.length !== 2 || ![...raw.at, raw.width, raw.angle].every(Number.isFinite)) return null;
-  return { at: raw.at.map((v) => clamp(v, ...REACH)), width: clamp(raw.width, ...WIDTH), angle: wrapAngle(raw.angle), sheet: SHEETS.includes(raw.sheet) ? raw.sheet : HAUT.name };
+  return { at: raw.at.map((v) => clamp(v, ...REACH)), width: clamp(raw.width, ...SPREAD), angle: wrapAngle(raw.angle), sheet: SHEETS.includes(raw.sheet) ? raw.sheet : HAUT.name };
 }
 function readPlacements(raw, zones) {
   if (!isObject(raw)) return {};
@@ -80,9 +106,9 @@ export function cleanCreation(raw) {
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 export const sameCreation = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
-/** « Robe garance », puis « Robe garance 2 ». @param {object} creation @param {string[]} taken noms déjà pris */
+/** « Robe garance », puis « Robe garance 2 » ; « Robe dans votre tissu » si elle y est coupée. @param {object} creation @param {string[]} taken noms déjà pris */
 export function nameFor({ design }, taken) {
-  const name = `${MODELS[design.type].label} ${THREADS.find((t) => t.id === design.corps).label.toLowerCase()}`;
+  const name = `${MODELS[design.type].label} ${couponOf(design) ? 'dans votre tissu' : THREADS.find((t) => t.id === design.corps).label.toLowerCase()}`;
   let n = 1;
   while (taken.includes(n > 1 ? `${name} ${n}` : name)) n += 1;
   return n > 1 ? `${name} ${n}` : name;

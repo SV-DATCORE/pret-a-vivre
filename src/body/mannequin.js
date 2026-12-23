@@ -1,7 +1,7 @@
 // Assemble le squelette et les maillages, et pose les pieds au sol sans glissement.
 import { Bone, BufferAttribute, BufferGeometry, Color, Group, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from 'three';
-import { coverOf } from '../garment/cover.js';
-import { vesteOf } from '../garment/models.js';
+import { beltHidden, coverOf } from '../garment/cover.js';
+import { retouchOf } from '../garment/models.js';
 import { SOUPLES } from '../garment/souples.js';
 import { createCloth } from './bas.js';
 import { BELT, beltFront, beltMaterials, beltPart, dressBelt } from './belt.js';
@@ -28,6 +28,7 @@ export const toGeometry = (part) => {
   if (part.normal) g.setAttribute('normal', new BufferAttribute(part.normal, 3));
   if (part.uv) g.setAttribute('uv', new BufferAttribute(part.uv, 2));
   if (part.trace) g.setAttribute('trace', new BufferAttribute(part.trace, 3));
+  if (part.color) g.setAttribute('color', new BufferAttribute(part.color, 3));
   g.setAttribute('skinIndex', new BufferAttribute(part.skinIndex, 4));
   g.setAttribute('skinWeight', new BufferAttribute(part.skinWeight, 4, true));
   g.setIndex(new BufferAttribute(part.index, 1));
@@ -150,9 +151,9 @@ export function createMannequin(geo) {
   return {
     root, bones, skeleton, meshes, stand, apply, setSilhouette, get silhouette() { return silhouette; }, /** La peau au repos, sur la silhouette du moment. */ get skin() { return silhouette.worn(geo.body.figure).position; }, materials: { body, limb, shoes, belt, cloth }, setFinish: surface.setFinish,
     setBottoms(kind, design = { type: kind === 'shorts' ? 'maillot' : 'chemise' }) {
-      const { hem, sleeve: covered, cuff, shut, open, skirt, legs: below, waist, top, wide, socks: worn } = coverOf(design);
+      const { hem, crop, sleeve: covered, cuff, shut, scoop, open, skirt, legs: below, waist, top, wide, socks: worn } = coverOf(design);
       wear('ceinture', design.port === 'rentre');
-      belts.forEach(({ geometry, whole: all, front }) => geometry.setIndex(vesteOf(design) ? front : all));
+      belts.forEach(({ geometry, whole: all, front }) => geometry.setIndex(beltHidden(design) ? front : all));
       const whole = kind === 'combinaison' ? design.corps : null;
       dressBelt(belt, whole);
       if (design.bas) belt.passants.color.set(whole ?? design.bas);
@@ -163,20 +164,22 @@ export function createMannequin(geo) {
       cloth.sheenColor.copy(cloth.color).lerp(white, 0.18);
       // Hauteur de l'ourlet du haut porté avec ce bas (et son arrondi sur les côtés).
       wearShoes(shoesOf(kind));
-      stand.hide(SOUPLES[kind]?.legs ? undefined : SOUPLES[kind]?.hem);
+      stand.hide(SOUPLES[kind]?.legs ? undefined : SOUPLES[kind] && SOUPLES[kind].hem - (retouchOf(design, 'bas').long ?? 0));
       uniforms.uTuck.value.set(...hem);
-      uniforms.uSleeve.value = covered; uniforms.uCuff.value = cuff; uniforms.uShut.value = Number(shut); uniforms.uOpen.value = level(open); uniforms.uSkirt.value = Number(skirt);
+      uniforms.uSleeve.value = covered; uniforms.uCuff.value = cuff; uniforms.uShut.value = Number(shut); uniforms.uScoop.value = scoop; uniforms.uCrop.value = Number(crop); uniforms.uOpen.value = level(open); uniforms.uSkirt.value = Number(skirt);
       uniforms.uBare.value = below;
       uniforms.uWaist.value = waist;
       uniforms.uTop.value = top; uniforms.uWide.value = wide;
       uniforms.uSockOn.value = worn ? 1 : 0;
     },
+    /** Le bas cousu au corps, pantalon droit ou short, à sa place au repos ; `null` si la tenue n'en a pas. */
+    get legwear() { const mesh = [meshes.trousers, meshes.shorts].find((m) => m.visible), at = mesh?.geometry.attributes; return at ? { name: mesh.name, position: at.position.array, skinIndex: at.skinIndex.array, skinWeight: at.skinWeight.array } : null; },
     setSocks(color) { uniforms.uSock.value.set(color); },
     // Corps nu sur son socle : plus rien n'est caché.
     undress() {
       wear('ceinture', false);
       [meshes.shorts, meshes.trousers].forEach((m) => { m.visible = false; });
-      Object.assign(uniforms.uBare, { value: 9 }); uniforms.uSleeve.value = 0; uniforms.uCuff.value = 0; uniforms.uShut.value = 0; uniforms.uSockOn.value = 0; uniforms.uReveal.value = 0;
+      Object.assign(uniforms.uBare, { value: 9 }); uniforms.uSleeve.value = 0; uniforms.uCuff.value = 0; uniforms.uShut.value = 0; uniforms.uCrop.value = 0; uniforms.uSockOn.value = 0; uniforms.uReveal.value = 0;
     },
     // Hauteur déjà tissée : le corps se cache sous le tissu au même rythme.
     setReveal(y) { uniforms.uReveal.value = y; },

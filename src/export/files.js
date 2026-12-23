@@ -12,8 +12,9 @@ export function saveBlob(blob, name) {
 }
 export const toBlob = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('L’image n’a pas pu être enregistrée.'))), 'image/png'));
 
-// Laisse le tissu et la lumière se poser avant de filmer.
+// Laisse le tissu et la lumière se poser avant de filmer. L'attitude vient d'être prise d'un coup : le tissu, s'il y en a un sur le plateau, y est d'abord reposé.
 export async function settle(studio, seconds) {
+  studio.repose?.();
   const frames = Math.round(seconds / STEP);
   for (let i = 0; i < frames; i++) { studio.advance(STEP); if (i % Math.round(REST / STEP) === 0) await breathe(); }
 }

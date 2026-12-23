@@ -2,7 +2,7 @@
 
 Une personne importe un dessin ou la photo d'une tenue. L'atelier en tire un patron, le coud sous ses yeux et l'habille sur un mannequin de vitrine sans visage. Elle ajuste ensuite la tenue à la main, la fait défiler et repart avec ses fichiers.
 
-État au 23 décembre 2026 : étapes 0, 1, 3 et 4 faites, étape 2 commencée avec une première robe. Les vêtements, la ceinture et les chaussures sont maintenant fabriqués dans Blender, d'après les mesures du [rapport sur les vêtements réels](Vêtements%20réels%20sur%20mannequins.md).
+État au 23 décembre 2026 : étapes 0, 1, 3, 4 et 6 faites, étape 2 commencée avec une première robe. Les vêtements, la ceinture et les chaussures sont maintenant fabriqués dans Blender, d'après les mesures du [rapport sur les vêtements réels](Vêtements%20réels%20sur%20mannequins.md).
 
 ## Ce que l'atelier sait déjà faire, et ce qui manque
 
@@ -175,7 +175,39 @@ Un modèle de vision lit l'image et remplit la fiche de coupe. La personne n'a p
 
 **Fini quand** : sur les douze références, la fiche proposée demande au plus deux corrections en moyenne.
 
-### 6. L'établi de couture (taille : grande)
+### 6. L'établi de couture (taille : grande) : fait
+
+L'établi est un onglet de l'étape Tenue : Mesures, Finitions, Versions. Les étoffes ont le leur, Tissus. Les étoffes, leur tombé et les garnitures sont faits dans Blender (`tools/couture/`), puis chargés quand on les choisit.
+
+Fait :
+
+- des épingles piquées dans la tenue : on tire l'ourlet, la taille, l'encolure ou la manche sur le mannequin, ou on règle la mesure au curseur et au clavier ; les jupes ont aussi leur ampleur ;
+- dix étoffes : soie, satin, velours, crêpe, tulle, dentelle, denim, tweed, cuir, paillettes ; une soie tombe souple, un cuir se tient ;
+- votre propre tissu : la photo d'un coupon devient une étoffe qui se répète sans couture visible, à la bonne échelle ; elle reste sur l'appareil ;
+- volants, perles, paillettes, nœuds, boutons, fermeture à glissière et surpiqûres ;
+- annuler, rétablir, et comparer deux versions en tirant un fil de l'une à l'autre sur le mannequin ;
+- la fiche designer, l'image, la vidéo et le fichier 3D suivent les retouches, l'étoffe et les finitions.
+
+Contrôles passés le 23 décembre 2026 :
+
+- vingt-quatre nouvelles tenues de référence, retouchées, taillées dans d'autres étoffes ou garnies, sur les neuf corps, à l'arrêt et en marche, et deux autres sur un seul ; les vingt tenues de l'étape 4 repassées sur trois corps, et toutes les tenues à veste sur les neuf : il ne reste que les liserés et les points cités dans les limites ;
+- `scripts/essayage.mjs`, tous les gestes d'un visiteur : 29 sur 29, sur ordinateur (1440 × 900) et au format téléphone (390 × 844) ; `scripts/robustesse.mjs`, les cas difficiles : tout est bon ;
+- mesures, finitions, votre tissu et versions essayés à la souris et au clavier, aux deux formats ;
+- image, fiche designer et fichier 3D de tenues retouchées ; les fichiers 3D n'ont ni erreur ni avertissement au validateur glTF ;
+- fluidité en marche sur ordinateur, carte graphique dédiée : de 63 à 130 images par seconde selon la tenue ; processeur ralenti pour simuler un téléphone : de 20 à 31, comme avant l'établi, donc sous la cible de 30 pour les tenues les plus lourdes ;
+- 1 074 tests, 95 % des lignes couvertes, construction.
+
+Pas encore vérifié : le tir des épingles au doigt et la fluidité sur un vrai téléphone.
+
+Limites connues :
+
+- pour quelques tenues superposées et quelques silhouettes, en marche, un liseré du haut apparaît au bas de la veste, ou un point clair au bord d'une fente de manteau ; sous une jupe sirène, un talon peut pointer à travers l'ourlet ;
+- une jupe à étages se plisse sur la jambe qui avance ;
+- seul le dernier volant d'une jupe à étages change de longueur ;
+- l'encolure ne se descend que sur les hauts sans col ;
+- un lien partagé ne contient pas la photo de votre tissu : la personne qui l'ouvre voit une couleur proche.
+
+Le texte d'origine de l'étape :
 
 - **Épingles sur la tenue** : tirer l'ourlet, la taille, l'encolure ou la manche directement en 3D.
 - **Tissuthèque** : soie, satin, velours, crêpe, tulle, dentelle, denim, tweed, cuir. Chaque matière change le tombé, pas seulement l'aspect.

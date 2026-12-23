@@ -16,7 +16,11 @@ const SKIRTS = ['crayon', 'sirene', 'godets', 'asymetrique', 'traine', 'etages',
 const TROUSERS = ['cigarette', 'large'].map((name) => `pantalons/${name}`);
 const TOPS = ['chemisier', 'blouse', 'raglan', 'bustier'].map((name) => `hauts/${name}`);
 const JACKETS = ['blazer', 'manteau'].map((name) => `vestes/${name}`);
-const STAGES = [['souliers/derby', 'souliers/tennis', 'souliers/escarpin', ...WEAVES], ['bas/trousers', 'bas/shorts'], ['ceinture/ville', 'hauts/chemise', 'hauts/tunique', 'hauts/polo', 'hauts/tee', 'hauts/maillot', 'hauts/robe', ...TOPS, ...SKIRTS, ...TROUSERS, 'toiles/droite', 'toiles/evasee'], JACKETS];
+const FABRICS = ['soie', 'crepe', 'velours', 'tulle', 'dentelle', 'denim', 'tweed', 'cuir', 'paillettes'].map((name) => `etoffes/${name}`);
+const TRIMMINGS = ['volant', 'noeud', 'noeud-long', 'perle', 'sequin', 'dent', 'perle-simple', 'sequin-simple', 'dent-simple', 'curseur', ...['nacre', 'dore', 'corne', 'strass', 'perle', 'tissu'].map((name) => `bouton-${name}`)].map((name) => `passementerie/${name}`);
+// Le tombé de chaque pièce qui pend, dans les deux autres mains de la tissuthèque.
+const HANDED = ['crayon-fluide', 'asymetrique-raide', 'large-fluide', ...['sirene', 'godets', 'traine', 'etages', 'plissee', 'robe'].flatMap((name) => [`${name}-fluide`, `${name}-raide`])].map((name) => `mains/${name}`);
+const STAGES = [['souliers/derby', 'souliers/tennis', 'souliers/escarpin', ...WEAVES, ...FABRICS, ...TRIMMINGS], ['bas/trousers', 'bas/shorts'], ['ceinture/ville', 'hauts/chemise', 'hauts/tunique', 'hauts/polo', 'hauts/tee', 'hauts/maillot', 'hauts/robe', ...TOPS, ...SKIRTS, ...TROUSERS, 'toiles/droite', 'toiles/evasee'], [...JACKETS, ...HANDED]];
 const ALL = STAGES.flat();
 const HANDS = 2; // deux Blender à la fois : chacun prend près de 500 Mo
 

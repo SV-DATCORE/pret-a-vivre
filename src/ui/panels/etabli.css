@@ -1,0 +1,9 @@
+/* L'établi : l'étiquette qui suit l'épingle qu'on tire. */
+.mesure { position: fixed; top: 0; left: 0; z-index: 3; margin: -44px 0 0 14px; padding: 4px 9px; border-radius: 2px; background: var(--papier); color: var(--encre); font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 0 rgb(29 13 20 / 0.3); }
+.mesure.tenue { background: var(--garance); color: #fff; }
+.mesure[hidden] { display: none; }
+.volet h3 { margin: 0; }
+.volet .groupe[hidden] { display: none; }
+/* Deux noms côte à côte gardent la même hauteur, même si l'un passe à la ligne. */
+.bascule .choix { display: grid; }
+.bascule .choix[hidden] { display: none; }

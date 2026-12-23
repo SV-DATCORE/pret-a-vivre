@@ -1,26 +1,80 @@
 // État de l'application : un objet immuable, remplacé à chaque changement.
 import { PASSAGES } from './collection.js';
 import { THREADS } from './config.js';
+import { clamp } from './core/sdf.js';
 import { fitWidth, isFull, placed, resolvePlacements, wrapAngle, ZONES } from './garment/design.js';
-import { layoutOf, partsOf, tucks } from './garment/models.js';
+import { bottomsOf, layoutOf, partsOf, retouchable, trimmable, tucks, vesteOf } from './garment/models.js';
+import { trimmed } from './garment/garnitures.js';
+import { WIDTH } from './garment/coupon.js';
+import { PIECES, within } from './garment/retouches.js';
 
 export const INITIAL = {
-  step: 'accueil', design: PASSAGES[0].design, logo: PASSAGES[0].logo, placements: {}, animation: 'poser', set: 'travail', mannequin: 'blanc', silhouette: 'elancee', part: 'corps', tab: 'couleurs', logoId: null, window: false, sound: true,
+  step: 'accueil', design: PASSAGES[0].design, logo: PASSAGES[0].logo, placements: {}, animation: 'poser', set: 'travail', mannequin: 'blanc', silhouette: 'elancee', part: 'corps', tab: 'couleurs', outil: 'mesures', logoId: null, window: false, sound: true,
 };
 const PARTS = ['corps', 'second', 'manches', 'bas', 'surtout'], LAPEL = 'noir'; // couleur d'une veste qu'on vient de choisir
 const withZones = (s, zones) => ({ ...s, design: { ...s.design, zones } });
 const known = (id) => THREADS.some((t) => t.id === id);
+/** Range les retouches d'une tenue : une pièce qui n'en a pas ne laisse pas de trace, pour que deux tenues pareilles le soient aussi dans le vestiaire. */
+const altered = ({ retouches: _, ...design }, retouches) => { const kept = Object.entries(retouches).filter(([, own]) => own && Object.keys(own).length); return kept.length ? { ...design, retouches: Object.fromEntries(kept) } : design; };
+/** Range les finitions de la même façon. */
+const finished = ({ garnitures: _, ...design }, garnitures) => { const kept = Object.entries(garnitures).filter(([, own]) => own && Object.keys(own).length); return kept.length ? { ...design, garnitures: Object.fromEntries(kept) } : design; };
+/** Une autre pièce arrive sans les finitions de la précédente. */
+const undressed = (design, before) => {
+  if (!design.garnitures) return design;
+  const { haut, bas, veste } = design.garnitures;
+  return finished(design, { haut: design.type === before.type ? haut : null, bas: bottomsOf(design) && bottomsOf(design) === bottomsOf(before) ? bas : null, veste: design.veste === before.veste ? veste : null });
+};
+/** Une autre pièce arrive sans les retouches de la précédente ; une autre coupe reprend sa propre taille. */
+const refit = (design, before) => {
+  if (!design.retouches) return design;
+  const { haut, bas, veste } = design.retouches, { taille, ...lengths } = haut ?? {};
+  return altered(design, {
+    haut: design.type !== before.type ? null : design.coupe !== before.coupe ? lengths : haut,
+    bas: design.type !== before.type && !bottomsOf(design) ? null : bottomsOf(design) === bottomsOf(before) ? bas : null,
+    veste: design.veste === before.veste ? veste : null,
+  });
+};
+
+// Choisir un fil pour une pièce la remet au fil : elle quitte le tissu du visiteur.
+const COVERS = { corps: 'haut', bas: 'bas', surtout: 'veste' };
+const uncovered = ({ coupon }, piece) => (coupon?.sur.includes(piece) ? { coupon: { ...coupon, sur: coupon.sur.filter((p) => p !== piece) } } : {});
 
 export const actions = {
   setDesign: (s, patch) => {
-    const next = { ...s.design, ...patch, ...(patch.bottom === 'combinaison' ? { port: 'rentre' } : {}), ...(patch.veste && !(patch.surtout ?? s.design.surtout) ? { surtout: LAPEL } : {}) }, design = tucks(next.type) ? next : { ...next, port: 'libre' }; // une robe ne se rentre pas
+    const next = { ...s.design, ...patch, ...(patch.bottom === 'combinaison' ? { port: 'rentre' } : {}), ...(patch.veste && !(patch.surtout ?? s.design.surtout) ? { surtout: LAPEL } : {}) }, worn = tucks(next.type) ? next : { ...next, port: 'libre' }, cut = 'retouches' in patch ? worn : refit(worn, s.design), design = 'garnitures' in patch ? cut : undressed(cut, s.design); // une robe ne se rentre pas
     return { ...s, design, ...(partsOf(next.type, next).includes(s.part) ? {} : { part: 'corps' }), ...(design.type !== 'maillot' && s.tab === 'flocage' ? { tab: 'logo' } : {}) };
+  },
+  /** Retouche une pièce : `patch` donne ses nouvelles mesures (voir retouches.js), `null` les efface toutes. @param {'haut'|'bas'|'veste'} piece */
+  retouch: (s, piece, patch) => {
+    if (!PIECES.includes(piece)) return s;
+    const { retouches = {} } = s.design, own = patch && within({ ...retouches[piece], ...patch }, retouchable(s.design, piece));
+    // Ce que le porté cache pour l'instant (l'ourlet d'un haut rentré) n'est pas oublié.
+    const kept = patch && { ...retouches[piece], ...patch, ...own }, clean = kept && Object.fromEntries(Object.entries(kept).filter(([field, v]) => Number.isFinite(v) && (field in own || !(field in patch))));
+    if (JSON.stringify(clean ?? {}) === JSON.stringify(retouches[piece] ?? {})) return s;
+    return { ...s, design: altered(s.design, { ...retouches, [piece]: clean }) };
+  },
+  /** Finit une pièce : `patch` donne ses nouvelles finitions (voir garnitures.js), `null` dans un champ l'enlève, `null` seul les enlève toutes. @param {'haut'|'bas'|'veste'} piece */
+  trim: (s, piece, patch) => {
+    if (!PIECES.includes(piece)) return s;
+    const { garnitures = {} } = s.design, asked = patch ?? {}, own = trimmed(asked, trimmable(s.design, piece)), before = patch ? garnitures[piece] ?? {} : {};
+    // Ce que le porté cache pour l'instant (l'ourlet d'un haut rentré) n'est pas oublié.
+    const next = { ...Object.fromEntries(Object.entries(before).filter(([field]) => !(field in asked))), ...own };
+    if (JSON.stringify(next) === JSON.stringify(garnitures[piece] ?? {})) return s;
+    return { ...s, design: finished(s.design, { ...garnitures, [piece]: next }) };
   },
   setColor: (s, part, id) => {
     if (!PARTS.includes(part) || !known(id)) return s;
     // Tant que les manches sont de la couleur du corps, elles le suivent.
     const follow = part === 'corps' && s.design.manches === s.design.corps ? { manches: id } : {};
-    return { ...s, design: { ...s.design, ...follow, [part]: id } };
+    return { ...s, design: { ...s.design, ...follow, [part]: id, ...uncovered(s.design, COVERS[part]) } };
+  },
+  /** Votre tissu : `patch` change le coupon (`id`, `teinte`, `large`) ou les pièces qui y sont coupées (`sur`), `null` le range. */
+  setCoupon: (s, patch) => {
+    const { coupon, ...plain } = s.design;
+    if (!patch) return coupon ? { ...s, design: plain } : s;
+    const asked = { large: WIDTH.first, sur: [], ...coupon, ...patch }, next = { ...asked, large: clamp(asked.large, WIDTH.least, WIDTH.most) }, fresh = next.sur.includes('haut') && !coupon?.sur.includes('haut');
+    // Le tissu porte déjà son motif, et les manches se coupent dedans avec le reste.
+    return { ...s, design: { ...s.design, coupon: { ...next, sur: PIECES.filter((piece) => next.sur.includes(piece)) }, ...(fresh && { motif: 'uni', manches: s.design.corps }) } };
   },
   // Emplacement proposé : posé d'un clic (et sélectionné), retiré de même.
   toggleZone: (s, id) => {
@@ -67,8 +121,12 @@ export const actions = {
     return { ...s, ...creation, logoId: null, tab, part };
   },
   // Une pièce choisie n'a pas pu être chargée : on garde celle qui est portée. `key` : type, bottom ou veste.
-  // Le short ne se porte que sous un haut sorti : une combinaison absente le rend comme il était.
-  refuse: (s, key, asked, worn) => (s.design[key] === asked ? { ...s, design: { ...s.design, [key]: worn ?? undefined, ...(key === 'bottom' && worn === 'shorts' && { port: 'libre' }) } } : s),
+  // Une combinaison ou un haut qui ne se rentre pas avaient décidé du porté : absents, ils rendent celui d'avant (`port`). Le short, lui, ne se porte que sous un haut sorti.
+  refuse: (s, key, asked, worn, port) => {
+    if (s.design[key] !== asked) return s;
+    const forced = key === 'bottom' ? asked === 'combinaison' : key === 'type' && !tucks(asked), back = key === 'bottom' && worn === 'shorts' ? 'libre' : forced ? port : null;
+    return { ...s, design: { ...s.design, [key]: worn ?? undefined, ...(back && { port: back }) } };
+  },
   set: (s, patch) => ({ ...s, ...patch }),
   // La silhouette choisie n'a pas pu être chargée : on garde celle qui est portée. L'historique l'oublie.
   withdraw: (s, silhouette) => ({ ...s, silhouette }),

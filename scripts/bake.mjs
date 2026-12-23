@@ -2,17 +2,19 @@
 // Une pièce par fil d'exécution : elles ne dépendent pas les unes des autres.
 // Et src/assets/toiles.bin : les robes de base où l'on coupe une tenue dessinée. L'application ne les charge qu'au premier import.
 // Et src/assets/vestiaire/<pièce>.bin : les jupes, chacune dans son fichier, chargées quand on les choisit.
+// Et la tissuthèque : src/assets/tissus/<étoffe>.bin, leurs échantillons (compte-fils.bin), et src/assets/tombes/<pièce>.bin, son tombé dans une main fluide ou raide.
 // node scripts/bake.mjs [sortie] [pièces à refaire, séparées par des virgules ; les autres sont reprises du fichier]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { buffersOf, parseGeometry, writeGeometry } from '../src/core/geometry.js';
 import { arrange, PIECES, VESTIAIRE } from '../src/forge/index.js';
+import { reduced } from '../src/ui/loupe.js';
 
 const read = (file) => { const b = readFileSync(file); return parseGeometry(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
 
 // Le corps et les vêtements sortent de Blender : voir scripts/mannequin.mjs et scripts/couture.mjs.
-const FILE = 'src/assets/geometrie.bin', TOILES = 'src/assets/toiles.bin', DRESSING = 'src/assets/vestiaire', SCULPTED = 'tools/mannequin/mannequin.bin', SEWN = 'tools/couture/couture.bin';
+const FILE = 'src/assets/geometrie.bin', TOILES = 'src/assets/toiles.bin', DRESSING = 'src/assets/vestiaire', FABRICS = 'src/assets/tissus', DROPS = 'src/assets/tombes', SCULPTED = 'tools/mannequin/mannequin.bin', SEWN = 'tools/couture/couture.bin';
 function serve() {
   parentPort.on('message', (address) => {
     const started = Date.now(), piece = PIECES[address](address === 'body' ? { body: read(SCULPTED) } : { sewn: read(SEWN) });
@@ -61,10 +63,23 @@ function hang(names) {
   }
 }
 
+const SAMPLE = 96; // côté d'un échantillon, en pixels
+const put = (out, tree) => { const bytes = writeGeometry(tree); writeFileSync(out, bytes); console.log(`${out} : ${(bytes.length / 1e3).toFixed(0)} Ko`); };
+/** La tissuthèque : une tuile par étoffe, tous les échantillons ensemble, et les tombés de chaque pièce resimulée. */
+function roll() {
+  const { etoffes, mains } = read(SEWN);
+  [FABRICS, DROPS].forEach((folder) => mkdirSync(folder, { recursive: true }));
+  for (const [name, { image, side }] of Object.entries(etoffes)) put(`${FABRICS}/${name}.bin`, { image, side });
+  put(`${FABRICS}/compte-fils.bin`, Object.fromEntries(Object.entries(etoffes).map(([name, { image, side }]) => [name, reduced(image, side, SAMPLE)])));
+  const pieces = Object.groupBy(Object.keys(mains), (name) => name.split('-')[0]);
+  for (const [piece, names] of Object.entries(pieces)) put(`${DROPS}/${piece}.bin`, Object.fromEntries(names.map((name) => [name.split('-')[1], mains[name]])));
+}
+
 if (isMainThread) {
   mkdirSync('src/assets', { recursive: true });
-  const [out = FILE, only] = process.argv.slice(2), asked = only?.split(','), hung = asked ? asked.filter((name) => VESTIAIRE[name]) : Object.keys(VESTIAIRE), baked = asked?.filter((name) => name !== 'toiles' && !VESTIAIRE[name]);
+  const [out = FILE, only] = process.argv.slice(2), asked = only?.split(','), hung = asked ? asked.filter((name) => VESTIAIRE[name]) : Object.keys(VESTIAIRE), baked = asked?.filter((name) => !['toiles', 'tissus'].includes(name) && !VESTIAIRE[name]);
   if (!asked || baked.length) await bake(out, baked);
   if (out === FILE && (!asked || asked.includes('toiles'))) lay(TOILES);
   if (out === FILE && hung.length) hang(hung);
+  if (out === FILE && (!asked || asked.includes('tissus'))) roll();
 } else serve();

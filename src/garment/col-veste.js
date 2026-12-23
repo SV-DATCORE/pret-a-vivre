@@ -1,5 +1,7 @@
 // Le revers d'une veste est posé sur le devant, pas simulé : il tombe avec le tissu qui le porte, sans quoi celui-ci s'en décolle ou le traverse à chaque pas.
 import { BufferAttribute, DynamicDrawUsage, Matrix4 } from 'three';
+import { smoothstep } from '../core/sdf.js';
+import { blendBones } from './recoupe.js';
 
 const HOLDERS = 4, SOFT = 1e-5; // points du tissu qui portent un point du revers ; évite qu'un seul l'emporte quand il est tout contre (m²)
 const LIFT = 0.002; // jour laissé sous le revers là où rien d'autre ne le garde devant (fichier 3D, rendu réaliste), en mètres
@@ -34,6 +36,64 @@ export function follow({ at, share }, move, out = new Float32Array((3 * at.lengt
   return out;
 }
 
+/** Une pièce posée sur le tissu, quand il change de place au repos. @param {Float32Array} part @param {Float32Array} cloth le tissu d'avant @param {Float32Array} moved celui d'après */
+export function carriedBy(part, cloth, moved) {
+  const shift = follow(heldBy(part, cloth), (p) => moved[p] - cloth[p]);
+  return part.map((v, i) => v + shift[i]);
+}
+
+const SOFTLY = 0.012, NEAR = 3; // longueur d'encolure qui entraîne un point du bord-côte, en mètres, et au-delà de combien de fois elle n'y compte plus
+const SEWN = 0.003, FREE = 0.014; // distance au bord, en mètres : cousu jusqu'à l'une, adouci à partir de l'autre
+
+/** Ce dont le bord s'est déplacé au plus près d'un point, pris entre deux de ses points (`ends`, à la part `t` du chemin). @param {number[]} p @param {number[]} rim points du bord, dans l'ordre */
+function alongRim(p, cloth, moved, rim) {
+  // Des nombres seuls, sans tableau : la boucle tourne pour chaque point de la bande à chaque geste d'épingle.
+  let least = Infinity, first = 0, last = 0, at = 0;
+  for (let n = 0; n < rim.length; n++) {
+    const a = 3 * rim[n], b = 3 * rim[(n + 1) % rim.length], wx = cloth[b] - cloth[a], wy = cloth[b + 1] - cloth[a + 1], wz = cloth[b + 2] - cloth[a + 2], x = p[0] - cloth[a], y = p[1] - cloth[a + 1], z = p[2] - cloth[a + 2];
+    const t = Math.min(1, Math.max(0, (wx * x + wy * y + wz * z) / (wx * wx + wy * wy + wz * wz || 1))), d = (x - wx * t) ** 2 + (y - wy * t) ** 2 + (z - wz * t) ** 2;
+    if (d < least) { least = d; first = a; last = b; at = t; }
+  }
+  const shift = [0, 1, 2].map((k) => (moved[first + k] - cloth[first + k]) * (1 - at) + (moved[last + k] - cloth[last + k]) * at);
+  return { least: Math.sqrt(least), shift, ends: [first / 3, last / 3], t: at };
+}
+/**
+ * Un bord-côte qui descend avec l'encolure : son pied suit exactement le bord où il est cousu, le reste en douceur, pour que la bande reste régulière.
+ * @param {Float32Array} part le bord-côte @param {Float32Array} cloth @param {Float32Array} moved le tissu descendu @param {number[]} rim points du bord de l'encolure, dans l'ordre
+ */
+export function eased(part, cloth, moved, rim) {
+  const out = Float32Array.from(part);
+  const away = new Float64Array(rim.length);
+  for (let i = 0; i < part.length; i += 3) {
+    const shift = [0, 0, 0];
+    let total = 0, least = Infinity;
+    for (let n = 0; n < rim.length; n++) { const c = 3 * rim[n]; away[n] = Math.sqrt((cloth[c] - part[i]) ** 2 + (cloth[c + 1] - part[i + 1]) ** 2 + (cloth[c + 2] - part[i + 2]) ** 2); least = Math.min(least, away[n]); }
+    rim.forEach((c, n) => {
+      const d = away[n] - least;
+      if (d > NEAR * SOFTLY) return;
+      const w = Math.exp(-((d / SOFTLY) ** 2) / 2);
+      total += w; for (let k = 0; k < 3; k++) shift[k] += w * (moved[3 * c + k] - cloth[3 * c + k]);
+    });
+    const sewn = alongRim(part.subarray(i, i + 3), cloth, moved, rim), free = Math.min(1, Math.max(0, (sewn.least - SEWN) / (FREE - SEWN)));
+    for (let k = 0; k < 3; k++) out[i + k] += (shift[k] / total) * free + sewn.shift[k] * (1 - free);
+  }
+  return out;
+}
+
+const STAYS = 0.002, GONE = 0.012; // déplacement en deçà duquel le bord-côte garde ses attaches, et au-delà duquel il prend celles du bord, en mètres
+/**
+ * Le bord-côte d'une encolure descendue : à sa nouvelle place, et attaché aux mêmes os que le tissu où il est cousu. Resté à ceux du cou, il s'en écarterait quand le buste tourne.
+ * @template {{ position: Float32Array, skinIndex: Uint8Array, skinWeight: Uint8Array }} T @param {T} rib @param {{ position: Float32Array }} before la pièce d'avant @param {{ position: Float32Array, skinIndex: Uint8Array, skinWeight: Uint8Array }} after descendue @param {number[]} rim voir `eased` @returns {T}
+ */
+export function lowerRib(rib, before, after, rim) {
+  const out = { ...rib, position: eased(rib.position, before.position, after.position, rim), skinIndex: rib.skinIndex.slice(), skinWeight: rib.skinWeight.slice() };
+  for (let i = 0; i < rib.position.length / 3; i++) {
+    const { shift, ends: [a, b], t } = alongRim(rib.position.subarray(3 * i, 3 * i + 3), before.position, after.position, rim), share = smoothstep(STAYS, GONE, Math.hypot(...shift));
+    if (share) blendBones([[rib, i, 1 - share], [after, a, share * (1 - t)], [after, b, share * t]], out, i);
+  }
+  return out;
+}
+
 const fitted = new WeakMap(); // revers déjà mis à la taille, par silhouette puis par pièce
 /**
  * Le revers sur une autre silhouette : il se déplace comme la veste qui le porte, pas comme le corps, sinon il s'arrête trop haut sur un torse large.
@@ -45,9 +105,15 @@ export function lapelOn(collar, cloth, silhouette) {
   if (worn === collar) return collar;
   const mine = fitted.get(silhouette) ?? new WeakMap(), known = mine.get(collar.position);
   if (known?.cloth === cloth.position) return { ...worn, position: known.position };
-  const moved = silhouette.clothe(cloth), shift = follow(heldBy(collar.position, cloth.position), (p) => moved[p] - cloth.position[p]), position = collar.position.map((v, i) => v + shift[i]);
+  const position = carriedBy(collar.position, cloth.position, silhouette.clothe(cloth));
   mine.set(collar.position, { cloth: cloth.position, position }); fitted.set(silhouette, mine);
   return { ...worn, position };
+}
+
+/** Le bord-côte d'une encolure descendue, sur une autre silhouette : cousu au bord du tissu, là où ce corps le met. @template {{ position: Float32Array }} T @param {T} rib @param {{ position: Float32Array, simTris: Uint32Array }} cloth la pièce au repos sur le corps de base @param {object} silhouette @param {number[]} rim voir `eased` @returns {T} */
+export function ribOn(rib, cloth, silhouette, rim) {
+  const worn = silhouette.worn(rib);
+  return worn === rib ? rib : { ...worn, position: eased(rib.position, cloth.position, silhouette.clothe(cloth), rim) };
 }
 
 /** Le revers décollé du devant. @param {Float32Array} position @param {ArrayLike<number>} normal */

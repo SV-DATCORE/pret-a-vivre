@@ -1,6 +1,6 @@
 // Vêtement porté : simulation, matière, plis, logos posés et effet de tissage.
 import {
-  BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial,
+  BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial,
   SkinnedMesh, Sphere, Vector2, Vector3, Vector4,
 } from 'three';
 import { behind } from '../body/surface.js';
@@ -12,18 +12,22 @@ import { createCloth, depths } from './cloth.js';
 import { HAUT, hitsOf, REGION, SIZE } from './atlas.js';
 import { MAX_LOGOS, regionAt } from './design.js';
 import { stretchAt } from './etirement.js';
-import { baseTexture, collarTone, detailNormals, paintBase, patternEdges, seamNormals, weaveTexture } from './fabric.js';
+import { clothCollar } from './coupon.js';
+import { baseTexture, collarApart, collarTone, detailNormals, paintBase, patternEdges, reseam, seamNormals, weaveTexture } from './fabric.js';
 import { lasting, layered, openButtons, pressCollar, sinkAt, underLapel } from './couches.js';
-import { createStride } from './enjambee.js';
-import { createLapel, lapelOn } from './col-veste.js';
-import { buttonColor, coarsestOf, isDrapedType, layoutOf, modelOf, vesteOf, WAIST } from './models.js';
+import { createStride, sampled } from './enjambee.js';
+import { handOf } from './tombes.js';
+import { createLapel, lapelOn, ribOn } from './col-veste.js';
+import { buttonOf, createFinery } from './parure.js';
+import { coarsestOf, isDrapedType, layoutOf, modelOf, ownRetouch, ownTrims, vesteOf, WAIST } from './models.js';
 
 const NO_BUTTONS = new Uint32Array(0);
 export const FRAME = 0.57; // demi-côté du cadre de sélection, en part de la largeur du logo
 const VERTEX_HEAD = '#include <common>\nattribute vec3 rest; attribute float fold, under; uniform float uRecede; varying vec3 vRest; varying float vFold;';
 // Sous la taille, un tissu couvert s'affiche toujours derrière l'autre, dès l'approche du bord : ni l'arête d'un pli, ni une cuisse qui se lève ne traversent l'ourlet.
-// Au-dessus, seulement sous les bras : devant, l'encolure de la veste laisse voir le haut, qui doit rester à sa place. Une manche ne recule pas : par la manchette, elle passerait derrière celle de la veste.
-const COVERED = 'smoothstep(-0.03, -0.01, under) * max(1.0 - smoothstep(1.05, 1.12, rest.y), smoothstep(0.13, 0.17, abs(rest.x))) * (1.0 - smoothstep(0.24, 0.28, abs(rest.x))) * uRecede';
+// Au-dessus, seulement sous les bras et loin de tout bord : devant, l'encolure de la veste laisse voir le haut, qui doit rester à sa place. Une manche ne recule pas : par la manchette, elle passerait derrière celle de la veste.
+const COVERED = 'smoothstep(-0.03, -0.01, under) * max(1.0 - smoothstep(1.05, 1.12, rest.y), max(smoothstep(0.13, 0.17, abs(rest.x)), smoothstep(0.03, 0.06, under))) * (1.0 - smoothstep(0.24, 0.28, abs(rest.x))) * uRecede';
+const KNEE = 0.62, CALF = 0.46; // sous le genou, une robe allongée doit aussi éviter le mollet
 const GRAZE = 0.1, LOW = 0.3; // ourlet plus bas que le cou-de-pied ; hauteur au repos au-dessus de laquelle un point n'atteint jamais le soulier
 const RECEDE = { bas: 0.45, haut: 0.12 }; // sous une veste, le haut recule moins que le bas : il reste devant lui
 const float = (v) => v.toFixed(5);
@@ -38,7 +42,7 @@ varying float vFold;
 uniform sampler2D uLogo, uLogoNormal, uDetail;
 uniform vec4 uDecal[${MAX_LOGOS}]; uniform vec2 uDecalFit[${MAX_LOGOS}];
 uniform float uDecalOn[${MAX_LOGOS}], uWaist, uReveal, uLogoRough, uDetailScale, uDetailAmp, uPicked;
-uniform float uWeaveGrain, uRoughVar, uFoldAmp;
+uniform float uWeaveGrain, uRoughVar, uFoldAmp, uTinted; uniform vec3 uTint;
 ${pieceOf(layout)}
 vec3 gLogoN = vec3(0.0, 0.0, 1.0); float gLogoA = 0.0;
 vec4 gWeave = vec4(0.5, 0.5, 0.58, 0.5); float gFoldAO = 0.0;`;
@@ -51,6 +55,8 @@ const reveal = ({ size, trunk }) => `
 // Chaque logo : centre, largeur, angle et étirement du tissu dessous. Le logo choisi est entouré d'un fil de bâti.
 const decals = ({ size: sheet, trunk }) => `
   gWeave = texture2D(uDetail, vMapUv * uDetailScale);
+  // La tuile dit où passe la seconde couleur : une trame écrue, une laine chinée, une doublure.
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTint, gWeave.a * uTinted);
   for (int i = 0; i < ${MAX_LOGOS}; i++) {
     float size = uDecal[i].z, ca = cos(uDecal[i].w), sa = sin(uDecal[i].w);
     vec2 d = (vMapUv - uDecal[i].xy) * uDecalFit[i] / size, q = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) + 0.5;
@@ -79,9 +85,12 @@ const decals = ({ size: sheet, trunk }) => `
   diffuseColor.rgb *= weaveShade * mix(1.0, 0.85, gFoldAO) * bounce;
 `;
 const ROUGHNESS = `
-  float roughMod = (gWeave.a - 0.5) * 2.0 * uRoughVar + gFoldAO * 0.08;
+  float roughMod = (0.58 - gWeave.b) * 1.2 * uRoughVar + gFoldAO * 0.08; // le dessus d'un fil est plus lisse que son creux
   float roughnessFactor = mix(clamp(roughness + roughMod, 0.20, 1.0), uLogoRough, gLogoA);
 `;
+const METAL = 'float metalnessFactor = metalness * (1.0 - gLogoA);\n';
+// Le duvet d'un tissu ne prend pas la lumière au fond d'un pli.
+const SHEEN = '#include <lights_physical_fragment>\n#ifdef USE_SHEEN\n  material.sheenColor *= 1.0 - 0.9 * min(1.0, gFoldAO * 1.6);\n#endif';
 const NORMALS = `
   vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
   mapN.xy *= normalScale;
@@ -95,7 +104,7 @@ export const createUniforms = (type) => ({
   uDecal: { value: Array.from({ length: MAX_LOGOS }, () => new Vector4(0, 0, 1, 0)) }, uDecalOn: { value: new Array(MAX_LOGOS).fill(0) }, uDecalFit: { value: Array.from({ length: MAX_LOGOS }, () => new Vector2(1, 1)) },
   uRecede: { value: isDrapedType(type) ? RECEDE.bas : RECEDE.haut }, uWaist: { value: 0 }, uReveal: { value: 2 }, uPicked: { value: -1 }, uLogoRough: { value: 0.42 },
   uDetailScale: { value: layoutOf(type).size / weaveOf({ type }).tile }, uDetailAmp: { value: weaveOf({ type }).bump },
-  uWeaveGrain: { value: 0.05 }, uRoughVar: { value: 0.07 }, uFoldAmp: { value: 1.0 },
+  uWeaveGrain: { value: 0.05 }, uRoughVar: { value: 0.07 }, uFoldAmp: { value: 1.0 }, uTint: { value: new Color('#ffffff') }, uTinted: { value: 0 },
 });
 
 export function createMaterial(uniforms, layout = HAUT) {
@@ -113,6 +122,8 @@ export function createMaterial(uniforms, layout = HAUT) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', fragmentHead(layout))
       .replace('#include <map_fragment>', `${reveal(layout)}\n#include <map_fragment>\n${decals(layout)}`)
       .replace('#include <roughnessmap_fragment>', ROUGHNESS)
+      .replace('#include <metalnessmap_fragment>', METAL)
+      .replace('#include <lights_physical_fragment>', SHEEN)
       .replace('#include <normal_fragment_maps>', NORMALS);
   };
   return material;
@@ -175,13 +186,28 @@ function createCollar(part, material, mannequin) {
   return collar;
 }
 
+const KNEES = 0.7; // une pièce qui descend plus bas entoure les jambes en marche
 const LEGS_FROM = 0.84; // au-dessous, une pièce qui entoure les jambes ne s'appuie plus sur le bas
 
 /** Le col tel que cette tenue le porte sur cette silhouette. @param {object} cloth la pièce taillée (`fitPattern`), sur laquelle un revers est posé */
-export const wornCollar = (part, design, silhouette, cloth) => (modelOf(design.type).lapel ? lapelOn(part, cloth, silhouette) : vesteOf(design) ? pressCollar(part, silhouette.worn(part)) : silhouette.worn(part));
+export const wornCollar = (part, design, silhouette, cloth) => {
+  if (modelOf(design.type).lapel) return lapelOn(part, cloth, silhouette);
+  // Une encolure descendue emmène son bord-côte : il reste cousu à elle, pas au cou.
+  const worn = cloth.scooped ? ribOn(part, cloth, silhouette, cloth.scooped) : silhouette.worn(part);
+  return vesteOf(design) ? pressCollar(part, worn) : worn;
+};
+
+/** Attache un col à d'autres os. Il garde ses propres tableaux : ceux du fichier servent encore à la pièce d'origine. */
+function attach({ geometry }, name, array) {
+  const now = geometry.attributes[name];
+  if ((now.from ?? now.array) === array) return;
+  if (now.from) { now.array.set(array); now.needsUpdate = true; now.from = array; } else geometry.setAttribute(name, Object.assign(new BufferAttribute(array.slice(), 4, now.normalized), { from: array }));
+}
 
 /** Pose le col sur une autre silhouette. */
-export function dressCollar(collar, { position, normal }) {
+export function dressCollar(collar, { position, normal, skinIndex, skinWeight }) {
+  // Le bord-côte d'une encolure descendue s'attache aux os de son bord ; rendu à sa place, il retrouve les siens.
+  if (skinIndex) { attach(collar, 'skinIndex', skinIndex); attach(collar, 'skinWeight', skinWeight); }
   if (collar.geometry.attributes.position.array === position) return;
   redraw(collar, 'position', position);
   if (normal) redraw(collar, 'normal', normal); else collar.geometry.computeVertexNormals();
@@ -194,17 +220,19 @@ export function dressCollar(collar, { position, normal }) {
 export function createGarment(type, geo, mannequin) {
   const layout = layoutOf(type), model = modelOf(type);
   const n = geo.position.length / 3;
-  const { skinIndex, skinWeight } = geo;
-  let position = geo.position, slack = geo.slack, row = geo.buttons ?? NO_BUTTONS, staticFold = new Float32Array(n), fit = '', tailored = geo;
+  let { skinIndex, skinWeight } = geo, position = geo.position, slack = geo.slack, row = geo.buttons ?? NO_BUTTONS, staticFold = new Float32Array(n), fit = '', tailored = geo;
   let clothParams = weaveOf({ type }).cloth;
   // Un ourlet qui descend jusqu'au soulier bute aussi contre lui.
-  const grazes = isDrapedType(type) && model.hem < GRAZE, groups = hitsOf(geo, layout).map((zones, i) => (grazes && geo.position[3 * i + 1] < LOW ? zones | HITS.pieds : zones));
-  const around = volumes(model);
-  let colliders = around, bodies = resting(colliders), sewn = position;
+  const grazes = isDrapedType(type) && model.hem < GRAZE, zones = hitsOf(geo, layout), reaching = () => !model.shins && sewn.some((v, k) => k % 3 === 1 && v < CALF);
+  const touching = () => (grazes ? zones.map((zone, i) => (sewn[3 * i + 1] < LOW ? zone | HITS.pieds : zone)) : reaching() ? zones.map((zone, i) => (zone & HITS.cuisses && sewn[3 * i + 1] < KNEE ? zone | HITS.mollets : zone)) : zones);
+  const around = volumes(model), whole = volumes({ ...model, shins: true });
+  let colliders = around, bodies = resting(colliders), sewn = position, groups = touching();
   // Une jupe entoure les deux jambes : sa place s'écarte d'elles à chaque pas.
-  const skirted = isDrapedType(type) ? !model.legs : Boolean(model.around), strides = () => (skirted ? createStride(position, bodies, groups) : null), hipsAt = 16 * BONE_INDEX.hips;
+  const encircles = () => (isDrapedType(type) ? !model.legs : Boolean(model.around) || reaching());
+  let skirted = encircles();
+  const strides = () => (skirted ? createStride(position, bodies, groups) : null), hipsAt = 16 * BONE_INDEX.hips;
   const simulate = () => createCloth({ position, tris: geo.simTris, slack, groups, inner: depths(position, bodies), params: clothParams, out: stride?.out, room: stride?.room });
-  let stride = strides(), cloth = simulate(), beneath = null;
+  let stride = strides(), cloth = simulate(), beneath = null, laidOn = [], sewnOn = null;
 
   const count = geo.simIndex.length;
   const geometry = new BufferGeometry();
@@ -219,14 +247,15 @@ export function createGarment(type, geo, mannequin) {
   const settle = () => { for (let i = 0; i < count; i++) aRest.array.set(sewn.subarray(geo.simIndex[i] * 3, geo.simIndex[i] * 3 + 3), i * 3); aRest.needsUpdate = true; };
   settle();
   geometry.setAttribute('position', aPos).setAttribute('normal', aNor).setAttribute('rest', aRest)
-    .setAttribute('fold', aFold).setAttribute('under', aUnder).setAttribute('uv', new BufferAttribute(geo.uv, 2));
+    .setAttribute('fold', aFold).setAttribute('under', aUnder).setAttribute('uv', new BufferAttribute(geo.uv.slice(), 2)); // sa propre copie : une retouche déplace les points sur la feuille
   geometry.setIndex(new BufferAttribute(geo.index, 1));
 
   const uniforms = createUniforms(type);
   const material = createMaterial(uniforms, layout);
-  const edges = patternEdges(geo);
+  let edges = patternEdges(geo), hemmed = '{}', drafting = false;
   material.map = baseTexture();
-  material.normalMap = seamNormals(type, edges);
+  const asSewn = seamNormals(type, edges); // les pièces du portant montrent la même image : une retouche a la sienne
+  material.normalMap = asSewn;
   const mesh = new Mesh(geometry, material);
   mesh.name = type;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -237,14 +266,22 @@ export function createGarment(type, geo, mannequin) {
   const collar = geo.collar ? createCollar(geo.collar, collarMaterial, mannequin) : null, showCollar = (on) => { if (collar) collar.visible = on; }, lapel = collar && model.lapel ? createLapel(collar) : null;
 
   const buttonCount = row.length / 3;
-  const buttons = new InstancedMesh(new CylinderGeometry(0.0066, 0.007, 0.003, 28).rotateX(Math.PI / 2), new MeshPhysicalMaterial({ color: '#caa66b', metalness: .57, roughness: .27, clearcoat: .6 }), Math.max(1, buttonCount));
-  let seen = row;
-  const fasten = (hidden) => { seen = openButtons(row, hidden); buttons.count = seen.length / 3; };
+  const finery = createFinery({ type, uniforms, size: layout.size }), original = buttonOf({ type, garniture: {} }), buttons = new InstancedMesh(original.geometry(), finery.matter(original.role), Math.max(1, buttonCount));
+  let seen = row, buttoned = original.key, zipped = false;
+  // Une fermeture devant prend la place des boutons.
+  const fasten = (hidden) => { seen = openButtons(row, hidden); buttons.count = zipped ? 0 : seen.length / 3; };
+  const button = (design) => {
+    const { key, role, color, geometry: shape } = buttonOf(design, Boolean(model.lapel));
+    zipped = ownTrims(design).fermeture === 'devant'; fasten(concealed);
+    if (key !== buttoned) { buttoned = key; buttons.geometry.dispose(); buttons.geometry = shape(); }
+    buttons.material = finery.matter(role); if (color) buttons.material.color.set(color);
+  };
+  let concealed = null; // ce qu'une autre pièce cache de celle-ci
   fasten(null);
   buttons.frustumCulled = false;
   buttons.castShadow = true;
   const group = new Group();
-  group.add(mesh, buttons);
+  group.add(mesh, buttons, finery.group);
 
   const m = new Float32Array(16 * mannequin.bones.length), mat = new Matrix4();
   const skinTargets = (cols) => {
@@ -260,9 +297,24 @@ export function createGarment(type, geo, mannequin) {
       }
       cloth.goal[3 * i] = gx; cloth.goal[3 * i + 1] = gy; cloth.goal[3 * i + 2] = gz;
     }
-    stride?.clear(cloth.goal, m.subarray(hipsAt, hipsAt + 16), cols, beneath);
+    if (sewnOn) follow(sewnOn);
+    stride?.clear(cloth.goal, m.subarray(hipsAt, hipsAt + 16), cols, beneath ?? sewnOn);
   };
-  const up = new Vector3(), nor = new Vector3(), side = new Vector3(), at = new Vector3();
+  /** Amène au moment présent quelques points d'un bas cousu au corps. */
+  const follow = ({ rest, skinIndex: bone, skinWeight: share, pos }) => {
+    for (let p = 0, i = 0; p < rest.length; p += 3, i += 4) {
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 4; k++) { const w = share[i + k], o = bone[i + k] * 16; if (w) { x += w * (m[o] * rest[p] + m[o + 4] * rest[p + 1] + m[o + 8] * rest[p + 2] + m[o + 12]); y += w * (m[o + 1] * rest[p] + m[o + 5] * rest[p + 1] + m[o + 9] * rest[p + 2] + m[o + 13]); z += w * (m[o + 2] * rest[p] + m[o + 6] * rest[p + 1] + m[o + 10] * rest[p + 2] + m[o + 14]); } }
+      pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
+    }
+  };
+  const up = new Vector3(), nor = new Vector3(), side = new Vector3(), at = new Vector3(), turned = new Float64Array(9);
+  // Le corps près d'un point du tissu a tourné de cela : un nœud tourne avec lui.
+  const turnAt = (i) => {
+    turned.fill(0);
+    for (let k = 0; k < 4; k++) { const w = skinWeight[4 * i + k] / 255, o = skinIndex[4 * i + k] * 16; if (w) for (let c = 0; c < 9; c++) turned[c] += w * m[o + c + Math.floor(c / 3)]; }
+    return turned;
+  };
   const upload = () => {
     const { pos, normal, crease } = cloth, P = aPos.array, N = aNor.array, F = aFold.array;
     for (let i = 0; i < count; i++) {
@@ -280,12 +332,13 @@ export function createGarment(type, geo, mannequin) {
       buttons.setMatrixAt(i, mat);
     }
     buttons.instanceMatrix.needsUpdate = true;
+    if (finery.pieces.length) finery.follow(cloth, sunk, turnAt);
     lapel?.fall(cloth);
   };
 
   const find = (point) => {
-    if (regionAt(point, layout) !== REGION.collar) return findFace(geo, point);
-    const face = model.collar && collar ? findFace(geo.collar, point) : null;
+    if (regionAt(point, layout) !== REGION.collar) return findFace(tailored, point);
+    const face = model.collar && collar ? findFace(tailored.collar, point) : null;
     return face && { ...face, collar: true };
   };
   // Un logo garde sa forme sur toutes les silhouettes : il connaît l'étirement du tissu à sa place.
@@ -293,11 +346,23 @@ export function createGarment(type, geo, mannequin) {
     const { silhouette } = mannequin, onCollar = geo.collar && regionAt(spot.at, layout) === REGION.collar;
     // Une toile importée a été retaillée : ses mesures à plat ne sont plus celles du vêtement.
     if (model.imported) return { ...spot, stretch: stretchAt(geo, null, position, spot, layout) };
-    if (sewn === position) return spot;
-    return { ...spot, stretch: onCollar ? stretchAt(geo.collar, geo.collar.position, silhouette.worn(geo.collar).position, spot, layout) : stretchAt(geo, sewn, position, spot, layout) };
+    const flat = tailored.flat && tailored.uv.every((v, i) => v === geo.uv[i]) ? tailored.flat : sewn; // allongé sans changer de patron, le tissu s'est étiré
+    if (flat === position) return spot;
+    return { ...spot, stretch: onCollar ? stretchAt(geo.collar, geo.collar.position, silhouette.worn(geo.collar).position, spot, layout) : stretchAt(tailored, flat, position, spot, layout) };
+  };
+  // Le relief des coutures suit un ourlet déplacé. Le repeindre prend un quart de seconde : pendant qu'on tire une épingle, on attend qu'elle soit posée.
+  const stitch = ({ long, manche, col }) => {
+    const now = JSON.stringify({ long, manche, col });
+    if (now === hemmed) return;
+    hemmed = now; edges = patternEdges(tailored);
+    if (material.normalMap === asSewn) material.normalMap = seamNormals(type, edges, manche); else reseam(material.normalMap, type, edges, manche);
   };
   return {
-    type, layout, stretched, group, mesh, collar, lapel, buttons, uniforms, material, collarMaterial, geo, edges,
+    type, layout, stretched, group, mesh, collar, lapel, buttons, finery, uniforms, material, collarMaterial,
+    /** La pièce telle que Blender l'a cousue, et telle qu'elle est taillée et retouchée en ce moment. */
+    geo, get tailored() { return tailored; }, get edges() { return edges; },
+    /** Une épingle est tirée : le tissu suit, les coutures attendent. */
+    get drafting() { return drafting; }, set drafting(on) { drafting = on; },
     /** Rangée, la pièce rend ses images, soit une soixantaine de mégaoctets : `setDesign` la repeint avant qu'on la revoie. */
     setVisible(v) {
       group.visible = v; showCollar(v);
@@ -307,35 +372,43 @@ export function createGarment(type, geo, mannequin) {
     },
     setDesign(design) {
       uniforms.uWaist.value = design.port === 'rentre' ? WAIST : 0;
-      buttons.material.color.set(buttonColor(design));
       clothParams = weaveOf(design).cloth;
-      const { silhouette } = mannequin, key = [design.coupe, design.port, silhouette.id].join('-');
+      const { silhouette } = mannequin, cuts = ownRetouch(design), key = [design.coupe, design.port, handOf(design), silhouette.id, JSON.stringify(cuts)].join('-');
       if (fit !== key) {
         fit = key;
-        const part = fitPattern(geo, design);
+        const part = fitPattern(geo, design), { uv } = geometry.attributes;
         tailored = part;
-        ({ position: sewn, slack, buttons: row = NO_BUTTONS, fold: staticFold } = part);
+        ({ position: sewn, slack, skinIndex, skinWeight, buttons: row = NO_BUTTONS, fold: staticFold } = part);
+        uv.array.set(part.uv); uv.needsUpdate = true;
+        groups = touching();
         position = silhouette.clothe(part);
-        colliders = silhouette.volumes(around); if (model.shins) colliders = snug(colliders, mannequin.skin, silhouette.joint);
+        const low = reaching(); skirted = encircles();
+        colliders = silhouette.volumes(low ? whole : around); if (model.shins || low) colliders = snug(colliders, mannequin.skin, silhouette.joint);
         if (grazes) colliders = [...colliders, ...shod(silhouette)];
         bodies = resting(colliders, silhouette.joint);
         fasten(null);
         settle();
+        const before = cloth;
         stride = strides(); cloth = simulate();
         const cols = posed(colliders, mannequin.bones);
-        skinTargets(cols); cloth.reset();
-        for (let k = 0; k < 16; k++) cloth.step(1 / 60, cols);
+        skinTargets(cols);
+        // Sous les épingles, le tissu continue son mouvement : l'image suivante achève de le poser.
+        if (drafting) cloth.carry(before); else { cloth.reset(); for (let k = 0; k < 16; k++) cloth.step(1 / 60, cols); }
         upload();
       } else {
         cloth.setParams(clothParams);
       }
-      if (collar) dressCollar(collar, wornCollar(geo.collar, design, silhouette, tailored));
+      button(design);
+      // Sous les épingles, les garnitures suivent le tissu sans être recousues.
+      if (!drafting && finery.sew(design, fit, { position, tris: geo.simTris, row })) { finery.sinkUnder(concealed); upload(); }
+      if (!drafting) stitch(cuts);
+      if (collar) dressCollar(collar, wornCollar(tailored.collar, design, silhouette, tailored));
       if (lapel?.hold(position)) { folded = underLapel(layered({ position, tris: geo.simTris }, { position: collar.geometry.attributes.position.array, tris: geo.collar.index }).hidden); upload(); }
-      applyWeave({ material, collarMaterial, uniforms, detailFor: weaveTexture }, design);
+      applyWeave({ material, collarMaterial, uniforms, detailFor: weaveTexture }, design); finery.dye(design, material);
       if (!material.map.image.width) Object.assign(material.map.image, { width: SIZE, height: SIZE });
-      paintBase(material.map.image, design, geo.collarLine);
+      paintBase(material.map.image, design, geo.collarLine, edges);
       material.map.needsUpdate = true;
-      collarMaterial.color = new Color(collarTone(design));
+      collarMaterial.color = new Color(clothCollar(collarMaterial, design, collarApart(design)) ? '#ffffff' : collarTone(design));
     },
     setLogo({ color, normal, rough }) { uniforms.uLogo.value = color; uniforms.uLogoNormal.value = normal; uniforms.uLogoRough.value = rough; },
     find, cut: model.collar && collar ? [mesh, collar] : [mesh], // pièces où l'on peut poser un logo
@@ -352,7 +425,7 @@ export function createGarment(type, geo, mannequin) {
     },
     // `placements` : [{ at: [u, v], width (m), angle (degrés), on }], le logo est carré ; `picked` est encadré.
     setPlacements(placements, picked) { place(uniforms, placements.map(stretched), picked, layout); },
-    setReveal(y) { uniforms.uReveal.value = y; const done = y > 1.6; mesh.castShadow = done; showCollar(group.visible && y > 1.47); buttons.visible = done; },
+    setReveal(y) { uniforms.uReveal.value = y; const done = y > 1.6; mesh.castShadow = done; showCollar(group.visible && y > 1.47); buttons.visible = finery.group.visible = done; },
     reset() { skinTargets(posed(colliders, mannequin.bones)); cloth.reset(); upload(); },
     /** @param {number} dt @param {(x: number, z: number) => number} [ground] hauteur du sol, pour une pièce qui le touche @param {number} [passes] finesse du calcul (voir cloth.js) */
     step(dt, ground, passes) { const cols = posed(colliders, mannequin.bones); skinTargets(cols); cloth.step(dt, cols, model.floor ? ground : null, passes); upload(); },
@@ -360,29 +433,37 @@ export function createGarment(type, geo, mannequin) {
     get fit() { return fit; },
     /** Le tissu à sa place au repos, sur la silhouette du moment. */
     get laid() { return { position, tris: geo.simTris }; },
-    /** Pose la pièce sur d'autres, simulées elles aussi ; sans rien, l'en détache. @param {...object} inners @returns {Float32Array[]} ce qu'elle cache de chacune */
+    /** Pose la pièce sur d'autres, simulées elles aussi ; sans rien, l'en détache. @param {...object} inners @returns {{ hidden: Float32Array, press: Float32Array|null }[]} ce qu'elle cache de chacune, et ce qu'elle en plaque */
     layOver(...inners) {
-      const pairs = inners.map((inner) => ({ below: inner.cloth, ...layered(inner.laid, { position, tris: geo.simTris }) }));
+      const pairs = inners.map((inner) => ({ below: inner.cloth, ...layered(inner.laid, { position, tris: geo.simTris }, { tight: Boolean(model.lapel) && !isDrapedType(inner.type) }) }));
       // Autour des jambes, l'enjambée écarte déjà la pièce : appuyée sur un pantalon qui part avec la jambe, elle se froisserait.
       beneath = inners.find((inner) => isDrapedType(inner.type))?.cloth ?? null;
-      const free = (bind) => (skirted ? bind.map((j, i) => (position[3 * i + 1] < LEGS_FROM ? -1 : j)) : bind);
-      cloth.layOn(pairs.map(({ below, bind }) => ({ pos: below.pos, normal: below.normal, bind: free(bind) })));
-      return pairs.map(({ hidden }) => hidden);
+      laidOn = inners.map((inner, k) => ({ inner, bind: pairs[k].bind, press: pairs[k].give }));
+      const free = ({ inner, bind }) => (skirted && isDrapedType(inner.type) ? bind.map((j, i) => (position[3 * i + 1] < LEGS_FROM ? -1 : j)) : bind);
+      laidOn.forEach((pair) => { pair.bind = free(pair); });
+      this.relay();
+      return pairs.map(({ hidden, press }) => ({ hidden, press }));
     },
-    /** Ce qu'une autre pièce cache de celle-ci, rendu par son `layOver`. @param {Float32Array|null} hidden */
-    sinkUnder(hidden) {
-      fasten(hidden);
+    /** Contourne aussi un bas cousu au corps, pantalon droit ou short, qui n'est pas un tissu simulé. @param {{ position: Float32Array, skinIndex: ArrayLike<number>, skinWeight: ArrayLike<number> }|null} part */
+    wrapOver(part) { sewnOn = part && skirted ? sampled(part, position) : null; },
+    /** Se repose sur les mêmes pièces, point pour point, quand l'une vient d'être recoupée sous les épingles. */
+    relay() { cloth.layOn(laidOn.map(({ inner, bind, press }) => ({ pos: inner.cloth.pos, normal: inner.cloth.normal, bind, press }))); if (beneath) beneath = laidOn.find(({ inner }) => isDrapedType(inner.type))?.inner.cloth ?? null; },
+    /** Ce qu'une autre pièce cache de celle-ci et ce qu'elle en plaque, rendus par son `layOver`. @param {Float32Array|null} hidden @param {Float32Array|null} [press] */
+    sinkUnder(hidden, press = null) {
+      concealed = hidden; fasten(hidden); finery.sinkUnder(hidden);
       const deep = hidden && !isDrapedType(type) ? lasting(hidden, position) : hidden;
-      sunk = Float32Array.from({ length: n }, (_, i) => sinkAt(deep?.[i] ?? 0, position[3 * i + 1]));
+      sunk = Float32Array.from({ length: n }, (_, i) => Math.max(sinkAt(deep?.[i] ?? 0, position[3 * i + 1]), press?.[i] ?? 0));
       for (let i = 0; i < count; i++) aUnder.array[i] = deep?.[geo.simIndex[i]] ?? -1;
       aUnder.needsUpdate = true;
     },
     get cloth() { return cloth; },
+    /** La pièce entoure-t-elle les deux jambes ? Robe, jupe ou manteau. */
+    get swings() { return isDrapedType(type) ? !model.legs : model.hem < KNEES; },
     coarsest: coarsestOf(type),
     /** Rend la mémoire de la carte graphique : une tenue importée est refaite à chaque retouche. */
     dispose() {
-      group.removeFromParent(); collar?.removeFromParent();
-      [geometry, material.map, material.normalMap, material, collarMaterial, buttons.geometry, buttons.material].forEach((x) => x.dispose());
+      group.removeFromParent(); collar?.removeFromParent(); clothCollar(collarMaterial, null, true);
+      [geometry, material.map, asSewn, material.normalMap, material, collarMaterial.map, collarMaterial.normalMap, collarMaterial, buttons.geometry, finery].forEach((x) => x?.dispose());
     },
   };
 }

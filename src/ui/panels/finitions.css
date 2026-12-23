@@ -1,0 +1,12 @@
+/* Les finitions : des vignettes cousues et photographiées dans Blender. */
+.garnitures .rangee { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.garnitures .choix { display: grid; }
+.garnitures .choix > span { place-items: start center; min-height: 0; padding: 3px 1px 4px; font-size: 0.68rem; line-height: 1.12; }
+.garniture { display: grid; justify-items: center; gap: 3px; text-align: center; }
+.vignette { display: block; width: 52px; height: 52px; background-size: 600% 200%; background-repeat: no-repeat; }
+.vignette.nue { background: linear-gradient(to top right, transparent calc(50% - 0.6px), var(--gris) calc(50% - 0.6px), var(--gris) calc(50% + 0.6px), transparent calc(50% + 0.6px)); border: 1px solid var(--trait); }
+@media (min-width: 900px) {
+  .garnitures .rangee { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .garnitures .choix > span { padding: 6px 2px 7px; font-size: 0.82rem; }
+  .vignette { width: 66px; height: 66px; }
+}

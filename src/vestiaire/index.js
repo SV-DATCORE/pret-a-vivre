@@ -1,7 +1,7 @@
 // Le vestiaire : la création en cours, retenue d'une visite à l'autre, celles que le visiteur a gardées, et les liens qu'il envoie ou reçoit.
 import { INITIAL } from '../state.js';
 import { KEPT } from '../vue/historique.js';
-import { cleanCreation, cleanName, creationOf, nameFor, sameCreation } from './creation.js';
+import { cleanCreation, cleanName, creationOf, nameFor, sameCreation, withoutCloth } from './creation.js';
 import { markOf } from './griffe.js';
 import { decodeLink, encodeLink } from './lien.js';
 
@@ -26,7 +26,7 @@ export function createVestiaire({ store, memory, prepare, files, photo, warn = (
   let items = [], gone = [], available = true, retained = true, awake = false, timer = 0, queue = Promise.resolve();
   // `lent` : création reçue ou reprise, que le visiteur n'a pas faite. `held` : la sienne n'a pas pu être rangée, le brouillon la garde encore.
   let lent = null, held = false;
-  const listeners = new Set(), known = new Map(); // logos importés : adresse → { file, mark }
+  const listeners = new Set(), known = new Map(), rolls = new Map(); // logos importés : adresse → { file, mark } ; tissus photographiés : nom → image
   const tell = () => listeners.forEach((fn) => fn()), change = (next) => { items = latest(next); tell(); };
   const alike = (a, b) => a.mark === b.mark && sameCreation(a.creation, b.creation);
   const kept = (row) => items.find((i) => alike(i, row)), borrowed = (row) => Boolean(lent && alike(row, lent));
@@ -37,14 +37,27 @@ export function createVestiaire({ store, memory, prepare, files, photo, warn = (
     if (!known.has(logo.src)) { const { program } = await prepare(logo); known.set(logo.src, { file: await files.save(logo), mark: markOf(program) }); }
     return known.get(logo.src);
   }
+  /** L'image du tissu d'une création, `null` si elle n'en a pas. */
+  async function clothOf({ design: { coupon } }) {
+    if (!coupon?.id) return null;
+    if (!rolls.has(coupon.id)) { const image = await files.saveCloth(coupon.id); if (!image) return null; rolls.set(coupon.id, image); }
+    return rolls.get(coupon.id);
+  }
+  /** Déroule le tissu d'une création rangée. Illisible, il ne la retient pas : la pièce garde sa teinte. */
+  async function unrolled({ creation, cloth }) {
+    const { id } = creation.design.coupon ?? {};
+    if (!id) return creation;
+    try { if (!cloth) return withoutCloth(creation); await files.openCloth(id, cloth); rolls.set(id, cloth); return creation; } catch (e) { report(e); return withoutCloth(creation); }
+  }
   async function rowOf(state) {
     const creation = cleanCreation(creationOf(state));
     if (!creation) return null;
-    const { file = null, mark = '' } = creation.logo.kind === 'fichier' ? await fileOf(state.logo) : {};
-    return { creation, file, mark };
+    const { file = null, mark = '' } = creation.logo.kind === 'fichier' ? await fileOf(state.logo) : {}, cloth = await clothOf(creation);
+    return { creation: cloth ? creation : withoutCloth(creation), file, mark, ...(cloth && { cloth }) };
   }
   /** La création prête à porter : son logo est rouvert et vérifié avant de toucher à quoi que ce soit. */
-  async function wearable({ creation, file, mark }) {
+  async function wearable({ creation: kept, file, mark, cloth }) {
+    const creation = await unrolled({ creation: kept, cloth });
     if (creation.logo.kind !== 'fichier') { await prepare(creation.logo); return creation; }
     const src = [...known].find(([, k]) => k.file === file)?.[0] ?? files.open(file), logo = { kind: 'fichier', src, vector: false };
     await prepare(logo);
@@ -54,10 +67,10 @@ export function createVestiaire({ store, memory, prepare, files, photo, warn = (
   const readRow = (row) => {
     const creation = cleanCreation(row?.creation);
     if (!creation || (creation.logo.kind === 'fichier' && !row.file)) return null;
-    return { id: String(row.id), name: cleanName(row.name) || nameFor(creation, []), date: Number(row.date) || 0, creation, file: row.file ?? null, mark: row.mark ?? '', photo: row.photo ?? null };
+    return { id: String(row.id), name: cleanName(row.name) || nameFor(creation, []), date: Number(row.date) || 0, creation, file: row.file ?? null, mark: row.mark ?? '', photo: row.photo ?? null, ...(row.cloth && { cloth: row.cloth }) };
   };
-  async function add({ creation, file, mark }, portrait = null) {
-    const item = { id: idOf(), date: now(), name: nameFor(creation, items.map((i) => i.name)), creation, file, mark, photo: portrait };
+  async function add({ creation, file, mark, cloth }, portrait = null) {
+    const item = { id: idOf(), date: now(), name: nameFor(creation, items.map((i) => i.name)), creation, file, mark, photo: portrait, ...(cloth && { cloth }) };
     await memory.put(item); change([item, ...items]);
     return item;
   }
@@ -151,6 +164,8 @@ export function createVestiaire({ store, memory, prepare, files, photo, warn = (
       const worn = await wearable(find(id));
       return linkOf(worn, worn.logo);
     },
+    /** Une pièce de cette création est-elle coupée dans un tissu photographié ? Son image ne part pas avec le lien. @param {string} [id] la création en cours par défaut */
+    clothed(id) { const { coupon } = (id ? find(id).creation : store.get()).design; return Boolean(coupon?.id && coupon.sur.length); },
     /** Porte la création reçue. Celle du visiteur est rangée d'abord. */
     async receive(code) {
       const { creation, art } = await decodeLink(code);

@@ -19,7 +19,7 @@ async function produce(tag, { title, type, tenue, labels = ['Image', 'Vidéo', '
   await page.waitForTimeout(3000);
   if (type) { await page.evaluate((model) => window.store.dispatch('setDesign', { type: model }), type); await page.waitForTimeout(3000); }
   if (tenue) {
-    await page.evaluate(async (design) => { const { studio, store } = window; await Promise.all([studio.tops.open(design.type), studio.drapes.open(design.bottom), studio.vestes.open(design.veste)]); store.dispatch('setDesign', { port: 'libre', ...design }); }, tenue);
+    await page.evaluate(async (design) => { const { studio, store } = window; await Promise.all([studio.tops.open(design.type), studio.drapes.open(design.bottom), studio.vestes.open(design.veste)]); store.dispatch('setDesign', { port: 'libre', ...design }); for (let k = 0; k < 200 && studio.fetching; k++) await new Promise((r) => setTimeout(r, 50)); }, tenue);
     await page.waitForTimeout(2500);
   }
   if (title) {

@@ -260,9 +260,9 @@ describe('mannequin de vitrine', () => {
       const { body: skinMaterial, uniforms } = createBodySurface(coverOf(design)), shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <color_fragment>' };
       skinMaterial.onBeforeCompile(shader);
       const rule = shader.fragmentShader.match(/float reach = [\s\S]*?(?=#include <color_fragment>)/)[0].replace(/\b(float|bool) /g, 'let ').replace(/\bdiscard\b/g, 'return true');
-      const run = new Function('vRest', 'uReveal', 'uBare', 'uWaist', 'uTop', 'uSleeve', 'uTuck', 'reachOf', 'abs', 'min', `${rule} return false;`), { hem, legs, waist, top, sleeve } = coverOf(design);
+      const run = new Function('vRest', 'uReveal', 'uBare', 'uWaist', 'uTop', 'uSleeve', 'uTuck', 'uCrop', 'hemAt', 'reachOf', 'abs', 'min', `${rule} return false;`), { hem, legs, waist, top, sleeve } = coverOf(design);
       expect(uniforms.uWaist.value).toBe(waist);
-      return ([x, y, z], woven) => run({ x, y, z }, woven, legs, waist, top, sleeve, { x: hem[0], y: hem[1] }, (p) => armReach([p.x, p.y, p.z]), Math.abs, Math.min);
+      return ([x, y, z], woven) => run({ x, y, z }, woven, legs, waist, top, sleeve, { x: hem[0], y: hem[1] }, Number(coverOf(design).crop), (p) => hem[0] + hem[1] * Math.min(1, p.x * p.x * 25), (p) => armReach([p.x, p.y, p.z]), Math.abs, Math.min);
     };
     const belly = [[0, 1.06, 0.09], [0.05, 1.12, 0.09], [0.11, 1.15, 0], [0, 1.2, 0.09], [0.09, 1.25, 0.06], [0, 1.1, -0.07]];
     for (const type of TOPS) for (const port of ['libre', 'rentre']) {

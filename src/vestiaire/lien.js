@@ -1,5 +1,5 @@
 // Une création entière dans l'adresse d'une page. Rien ne passe par un serveur : la partie après le # ne quitte pas le navigateur.
-import { cleanCreation } from './creation.js';
+import { cleanCreation, withoutCloth } from './creation.js';
 import { GRIDS, packArt, unpackArt } from './griffe.js';
 
 const VERSION = '1', KEY = 'creation=', FORMAT = 'deflate-raw';
@@ -39,7 +39,7 @@ export const addressFor = (code, { origin, pathname }) => `${origin}${pathname}#
  * @returns {Promise<string>} code à mettre dans l'adresse
  */
 export async function encodeLink(raw, art) {
-  const creation = cleanCreation(raw);
+  const read = cleanCreation(raw), creation = read && withoutCloth(read);
   if (!creation) throw new Error('Cette pièce ne peut pas encore voyager dans un lien.');
   const text = new TextEncoder().encode(JSON.stringify(creation)), head = [text.length >> 8, text.length & 255];
   const seal = async (extra) => VERSION + toText(await collect(through(Uint8Array.from([...head, ...text, ...extra]), new CompressionStream(FORMAT))));
@@ -58,6 +58,6 @@ export async function decodeLink(code) {
     const bytes = await collect(through(toBytes(code.slice(1)), new DecompressionStream(FORMAT)), MOST_BYTES), end = 2 + ((bytes[0] << 8) | bytes[1]);
     const creation = cleanCreation(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(2, end))));
     if (!creation || bytes.length < end) throw new Error(BROKEN);
-    return { creation, art: creation.logo.kind === 'fichier' ? unpackArt(bytes.slice(end)) : null };
+    return { creation: withoutCloth(creation), art: creation.logo.kind === 'fichier' ? unpackArt(bytes.slice(end)) : null };
   } catch (e) { throw new Error(BROKEN, { cause: e }); }
 }

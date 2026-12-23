@@ -1,11 +1,15 @@
 // Peint le patron du vêtement : couleurs, motifs, flocage, coutures, plis de confection et armures textiles.
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, Source } from 'three';
 import { ATLAS, REGION, SIZE, sleeveUV, TORSO_LOW, torsoUV } from './atlas.js';
+import { couponFill, turnOver } from './coupon.js';
 import { sheetFor } from './feuille.js';
-import { isImported, isMoulded, isWhole, layoutOf, modelOf } from './models.js';
+import { isImported, isMoulded, isWhole, layoutOf, modelOf, ownRetouch } from './models.js';
 import { carveVeste, shadeVeste } from './devants.js';
 import { BUSTIER_SHEET, DRESS_SHEET, trimBustier, trimDress } from './robe.js';
+import { isEtoffe } from './etoffes.js';
+import { UPSIDE_DOWN } from './vestes.js';
 import { weaveOf } from './tailoring.js';
+import { paintStitches, threadOf } from './surpiqures.js';
 import { shade } from '../core/color.js';
 
 export { SIZE };
@@ -24,7 +28,8 @@ const cuffRect = (r) => {
 };
 // Manches finies par un ourlet, et hauteur où il commence.
 const hemsOf = (type) => (modelOf(type).gathered ? [] : sleevesOf(type));
-const hemLine = (r, type) => toPx(sleeveUV(r, modelOf(type).cuff + (modelOf(type).sheet ?? 0), 0))[1];
+// `cut` : ce dont la manche a été raccourcie ou allongée.
+const hemLine = (r, type, cut = 0) => toPx(sleeveUV(r, modelOf(type).cuff + (modelOf(type).sheet ?? 0) + cut, 0))[1];
 const sleevesOf = (type) => (modelOf(type).cuff && !isImported(type) ? [REGION.sleeveL, REGION.sleeveR] : []);
 const panelRect = (region) => { const [x, y] = toPx(torsoUV(region, 0, 1.1)); return { cx: x, cy: y, half: 0.34 * PX }; };
 /** Peint dans le devant ou le dos d'un haut. `draw` reçoit le milieu, la hauteur en pixels d'une hauteur du patron, le côté et le bas de la pièce. */
@@ -146,8 +151,9 @@ function trim(ctx, design) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.stroke(); ctx.setLineDash([]);
   };
   if (contrast) for (const r of cuffsOf(type)) band(...cuffRect(r), second);
+  const { manche: cut } = ownRetouch(design);
   for (const r of hemsOf(type)) {
-    const y = hemLine(r, type), x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
+    const y = hemLine(r, type, cut), x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
     band(x, y, w, SIZE - y, contrast || type === 'maillot' ? second : manches);
     // Ombre douce au-dessus du poignet + légères fronces de manche sur chemise et tunique.
     const cuffShade = ctx.createLinearGradient(0, y - 16, 0, y);
@@ -236,7 +242,17 @@ function trim(ctx, design) {
 
 // Grain textile peint dans la texture de base (visible aussi dans l'export GLB et sur le portant).
 const samples = new Map();
+const TONE = 128;
+/** Couleur d'une pièce vue de loin, son grain compris : une garniture ton sur ton la reprend. @param {object} design couleurs résolues @returns {string} */
+export function grainedTone(design) {
+  const ctx = canvasOf(TONE).getContext('2d', { willReadFrequently: true }), sum = [0, 0, 0];
+  ctx.fillStyle = design.corps; ctx.fillRect(0, 0, TONE, TONE); grain(ctx, design);
+  const { data } = ctx.getImageData(0, 0, TONE, TONE);
+  for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4] += data[i];
+  return `rgb(${sum.map((v) => Math.round(v / (data.length / 4))).join(', ')})`;
+}
 function grain(ctx, design) {
+  if (isEtoffe(design.tissu)) return; // sa tuile porte déjà son grain (voir teinture.js)
   const kind = weaveOf(design).weave;
   if (!samples.has(kind)) {
     const tile = canvasOf(128), g = tile.getContext('2d');
@@ -297,13 +313,24 @@ function grain(ctx, design) {
 }
 
 /** Peint le patron à plat. `collarLine` : bord du col sur le patron (chemise seulement). */
-export function paintBase(canvas, design, collarLine = []) {
-  const ctx = canvas.getContext('2d'), model = modelOf(design.type);
+export function paintBase(canvas, design, collarLine = [], edges = null) {
+  paintSheet(canvas, design, collarLine);
+  const thread = edges && threadOf(design);
+  if (thread) paintStitches(canvas.getContext('2d'), edges, thread, sheetOf(design.type).px);
+  return canvas;
+}
+function paintSheet(canvas, plain, collarLine) {
+  const ctx = canvas.getContext('2d'), model = modelOf(plain.type), cloth = couponFill(ctx, plain, layoutOf(plain.type).size);
+  // Coupée dans le tissu du visiteur, une pièce se peint avec lui partout où elle serait de sa couleur : fond, manches, patte et ourlets.
+  const design = cloth ? { ...plain, corps: cloth, manches: plain.manches === plain.corps ? cloth : plain.manches } : plain;
   // Le tissu d'une tenue importée est déjà peint : c'est son dessin.
-  if (model.feuille) { ctx.drawImage(sheetFor(model, design), 0, 0, SIZE, SIZE); grain(ctx, design); return canvas; }
+  if (model.feuille && !cloth) { ctx.drawImage(sheetFor(model, design), 0, 0, SIZE, SIZE); grain(ctx, design); return canvas; }
   ctx.fillStyle = design.corps;
   ctx.fillRect(0, 0, SIZE, SIZE);
-  if (model.layer) { if (model.lapel) shadeVeste(ctx, model); grain(ctx, design); return canvas; }
+  // Les manches d'une veste sont rangées la tête en bas : le tissu y est retourné, pour que son motif reste droit sur le bras.
+  if (cloth && model.lapel) { ctx.save(); ctx.setTransform(1, 0, 0, -1, 0, SIZE); ctx.fillRect(0, UPSIDE_DOWN * SIZE, SIZE, SIZE); ctx.restore(); }
+  if (cloth && model.mirrored) turnOver(ctx, model.mirrored);
+  if (model.layer || model.feuille) { if (model.lapel) shadeVeste(ctx, model); grain(ctx, design); return canvas; }
   ctx.fillStyle = design.second;
   PATTERNS[design.motif]?.paint(ctx, sheetOf(design.type), design.type === 'chemise');
   if (sleevesOf(design.type).length) {
@@ -346,7 +373,7 @@ export function patternEdges({ simIndex, index, uv, simTris }) {
 const STITCHES = { hems: [[4.6, 150], [4.1, 100], [3.8, 150], [3.5, 100], [3.2, 150]], seams: [[2.0, 140], [1.6, 95], [1.35, 140], [0.5, 60]] };
 // Couture à la main : ni surpiqûre ni ourlet visible, une simple ligne fermée au fer.
 const COUTURE = { hems: [[1.1, 122], [0.5, 116]], seams: [[0.9, 122], [0.4, 74]] };
-function paintHeight(type, { seams, hems }) {
+function paintHeight(type, { seams, hems }, cut) {
   const canvas = canvasOf(SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true }), { px } = sheetOf(type), sewn = isWhole(type) || isMoulded(type) || isImported(type) || modelOf(type).lapel ? COUTURE : STITCHES;
   const line = (path, cm, level) => { ctx.lineWidth = (cm / 100) * px; ctx.strokeStyle = `rgb(${level},${level},${level})`; ctx.stroke(path); };
   ctx.fillStyle = 'rgb(110,110,110)';
@@ -356,7 +383,7 @@ function paintHeight(type, { seams, hems }) {
   sewn.seams.forEach(([w, l]) => line(seams, w, l));
   // Légers plis de couture (fronçage naturel le long des poignets, empiècement dos et patte).
   for (const r of hemsOf(type)) {
-    const y = hemLine(r, type);
+    const y = hemLine(r, type, cut);
     const x = r === REGION.sleeveL ? 0 : SIZE / 2, w = SIZE / 2;
     ctx.fillStyle = 'rgb(75,75,75)';
     ctx.fillRect(x, y - 4, w, 5);
@@ -420,30 +447,35 @@ export function heightToNormal(height, size, strength, wrap = false) {
 const toCanvas = (data, size) => { const c = canvasOf(size); c.getContext('2d').putImageData(new ImageData(data, size, size), 0, 0); return c; };
 const texture = (canvas, colorSpace) => Object.assign(new CanvasTexture(canvas), { colorSpace, anisotropy: 8 });
 
-export const seamNormals = (type, edges) => texture(toCanvas(heightToNormal(paintHeight(type, edges), SIZE, 2.2), SIZE), NoColorSpace);
+/** Relief des coutures et des ourlets. @param {number} [cut] retouche de la manche, en mètres */
+export const seamNormals = (type, edges, cut) => texture(toCanvas(heightToNormal(paintHeight(type, edges, cut), SIZE, 2.2), SIZE), NoColorSpace);
+/** Le même, repeint dans la même image quand un ourlet a changé de place. */
+export function reseam(relief, type, edges, cut) {
+  relief.image.getContext('2d').putImageData(new ImageData(heightToNormal(paintHeight(type, edges, cut), SIZE, 2.2), SIZE, SIZE), 0, 0);
+  relief.needsUpdate = true;
+}
 export const baseTexture = () => texture(canvasOf(SIZE), SRGBColorSpace);
 
 // Armures tissées fil à fil dans Blender (tools/couture/tissus.py), une tuile chacune :
-// R,G = normale tangentielle · B = ombre au creux des fils · A = variation de rugosité, déduite de l'ombre.
+// R,G = normale tangentielle · B = ombre au creux des fils · A = part de la seconde couleur, pour les étoffes de la tissuthèque (tools/couture/etoffes.py).
 const WEAVE_SIDE = 256;
 let tiles = {};
 const weaveCache = new Map();
 
 /** Donne les tuiles lues dans geometrie.bin. À appeler avant de créer un vêtement. @param {Record<string, { image: Uint8Array }>} woven */
 export function setWeaves(woven) { tiles = woven; weaveCache.clear(); }
+/** Ajoute la tuile d'une étoffe chargée à la demande. @param {string} name @param {{ image: Uint8Array, side: number }} tile quatre octets par pixel */
+export function addWeave(name, tile) { tiles = { ...tiles, [name]: tile }; }
+export const hasWeave = (name) => Object.hasOwn(tiles, name);
 
 /** @param {string} name armure d'une fiche de `WEAVES` (tailoring.js) */
 export function weaveTexture(name = 'popeline') {
   if (weaveCache.has(name)) return weaveCache.get(name);
   const source = tiles[name]?.image;
   if (!source) throw new Error(`Armure inconnue : ${name}`);
-  const data = new Uint8Array(WEAVE_SIDE * WEAVE_SIDE * 4);
-  for (let i = 0; i < WEAVE_SIDE * WEAVE_SIDE; i++) {
-    const shade = source[3 * i + 2];
-    data[4 * i] = source[3 * i]; data[4 * i + 1] = source[3 * i + 1]; data[4 * i + 2] = shade;
-    data[4 * i + 3] = Math.max(0, Math.min(255, 128 + (148 - shade) * 0.6)); // le dessus d'un fil est plus lisse que son creux
-  }
-  const tex = Object.assign(new DataTexture(data, WEAVE_SIDE, WEAVE_SIDE, RGBAFormat), {
+  const side = tiles[name].side ?? WEAVE_SIDE, tinted = source.length === 4 * side * side, data = tinted ? source : new Uint8Array(side * side * 4);
+  if (!tinted) for (let i = 0; i < side * side; i++) for (let k = 0; k < 3; k++) data[4 * i + k] = source[3 * i + k];
+  const tex = Object.assign(new DataTexture(data, side, side, RGBAFormat), {
     colorSpace: NoColorSpace, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter,
     generateMipmaps: true, anisotropy: 8, premultiplyAlpha: false, needsUpdate: true,
   });
@@ -466,4 +498,6 @@ export function weaveNormals(name) {
 export function detailNormals(type) {
   return weaveTexture(weaveOf({ type }).weave);
 }
-export const collarTone = (design) => (design.type === 'maillot' || design.galon === 'contraste' ? design.second : shade(design.corps, 0.02));
+/** Un col d'une autre couleur que la pièce. */
+export const collarApart = (design) => design.type === 'maillot' || design.galon === 'contraste';
+export const collarTone = (design) => (collarApart(design) ? design.second : shade(design.corps, 0.02));

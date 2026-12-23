@@ -30,4 +30,11 @@ export function choices({ legend, options, onChange, multiple = false, kind = 'r
   const root = h('fieldset', { class: `choix-groupe ${kind}` }, h('legend', { class: hideLegend ? 'invisible' : '' }, legend), h('div', { class: 'rangee' }, items.map((i) => i.label)));
   return { root, items, set(value) { items.forEach((i) => { i.input.checked = multiple ? value.includes(i.id) : i.id === value; }); } };
 }
+const shown = (node) => Boolean(node) && node.offsetParent !== null && !node.disabled;
+/** Ce qu'on tenait au clavier vient de disparaître : le premier de ceux-ci qui se voit le reprend, au lieu de repartir du haut de la page. @param {...HTMLElement} next par ordre de préférence */
+export function handOver(...next) {
+  const held = document.activeElement;
+  if (held !== document.body && shown(held)) return;
+  next.find(shown)?.focus({ preventScroll: true });
+}
 export const button = (label, onClick, kind = '') => h('button', { type: 'button', class: `bouton ${kind}`, onClick }, label);

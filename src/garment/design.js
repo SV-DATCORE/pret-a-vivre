@@ -3,7 +3,9 @@ import { hexOf } from '../config.js';
 import { contrast } from '../core/color.js';
 import { clamp } from '../core/sdf.js';
 import { ATLAS, bodiceUV, COLLAR_LENGTH, collarUV, HAUT, REGION, ROBE, sleeveUV, torsoUV } from './atlas.js';
-import { layoutOf, MODELS } from './models.js';
+import { couponOf } from './coupon.js';
+import { bottomsOf, layoutOf, MODELS } from './models.js';
+import { isDraped } from './souples.js';
 
 const COLLAR_TIP = COLLAR_LENGTH / 2 - 0.028; // milieu de la pointe du col
 // Emplacements proposés d'un clic ; `shot` est le cadrage qui les montre.
@@ -52,8 +54,15 @@ export function toneOf(design, part) {
   return own && own.fil === design[part] ? own.hex : hexOf(design[part] ?? (part === 'surtout' ? 'noir' : undefined));
 }
 
+const CUTS = { corps: 'haut', manches: 'haut', bas: 'bas', surtout: 'veste' };
+/** Tissu du visiteur où une partie est coupée, `null` si elle est au fil. Des manches d'une autre couleur le restent ; un pantalon droit ou un short aussi. */
+export function couponAt(design, part) {
+  const own = CUTS[part] && couponOf(design, CUTS[part]);
+  return !own || (part === 'manches' && design.manches !== design.corps) || (part === 'bas' && !isDraped(bottomsOf(design))) ? null : own;
+}
+
 export function resolveDesign(design) {
-  const [corps, second, manches, bas, surtout] = ['corps', 'second', 'manches', 'bas', 'surtout'].map((part) => toneOf(design, part));
+  const [corps, second, manches, bas, surtout] = ['corps', 'second', 'manches', 'bas', 'surtout'].map((part) => couponAt(design, part)?.teinte ?? toneOf(design, part));
   // Le flocage reprend la seconde couleur si elle se lit bien, sinon la craie ou l'encre.
   const encre = contrast(second, corps) > 2.4 && design.motif !== 'moitie' ? second : readable(corps, [hexOf('craie'), hexOf('encre')]);
   return { ...design, corps, second, manches, bas, surtout, encre };

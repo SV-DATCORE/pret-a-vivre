@@ -1,7 +1,8 @@
 // Deux tissus l'un sur l'autre : ce que celui du dessus cache de l'autre, et le point sur lequel chaque point du dessus s'appuie.
-import { smoothstep } from '../core/sdf.js';
+import { clamp, smoothstep } from '../core/sdf.js';
 
-const CELL = 0.03, REACH = 2; // le dessus se cherche à deux cases de distance, soit six centimètres
+const CELL = 0.03, REACH = 0.06; // le dessus se cherche jusqu'à six centimètres
+const FACES = 0.5; // cosinus entre deux tissus éloignés, en deçà duquel ils ne se recouvrent pas
 const BESIDE = 0.02, BELOW = -0.015; // écart de côté toléré, et profondeur dont le dessus peut passer sous l'autre avant d'être repoussé
 const FAR = 0.12; // au-delà, un point est loin de tout bord
 
@@ -20,6 +21,20 @@ export function normalsOf(position, tris) {
     for (let k = 0; k < 3; k++) normal[i + k] /= l;
   }
   return normal;
+}
+
+/** Bords libres d'une pièce cousue, chacun dans l'ordre. @param {Uint32Array} tris @returns {number[][]} */
+export function loopsOf(tris) {
+  const next = new Map(), seen = new Set();
+  for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) seen.add(tris[t + k] * 1e6 + tris[t + ((k + 1) % 3)]);
+  for (const key of seen) { const a = Math.floor(key / 1e6), b = key % 1e6; if (!seen.has(b * 1e6 + a)) next.set(a, b); }
+  const out = [];
+  while (next.size) {
+    const loop = []; let at = next.keys().next().value;
+    while (next.has(at)) { loop.push(at); const to = next.get(at); next.delete(at); at = to; }
+    if (loop.length > 5) out.push(loop);
+  }
+  return out;
 }
 
 /** Distance de chaque point au bord libre le plus proche, le long du tissu, bornée à `FAR`. @returns {Float32Array} */
@@ -55,7 +70,8 @@ function gridOf(position) {
 }
 
 /** Pour chaque point de `from`, le point de `to` qui lui fait face le long de sa normale, -1 s'il n'y en a pas. `along` borne l'écart dans ce sens. */
-function facing(from, normal, to, grid, along) {
+function facing(from, normal, to, grid, along, turned, side) {
+  const REACH = Math.ceil(Math.max(-along[0], along[1]) / CELL - 1e-9);
   return Int32Array.from({ length: from.length / 3 }, (_, i) => {
     const [x, y, z] = from.subarray(3 * i, 3 * i + 3), [nx, ny, nz] = normal.subarray(3 * i, 3 * i + 3);
     let best = -1, least = Infinity;
@@ -63,6 +79,8 @@ function facing(from, normal, to, grid, along) {
       for (const j of grid.get(cell(x + a * CELL, y + b * CELL, z + c * CELL)) ?? []) {
         const dx = to[3 * j] - x, dy = to[3 * j + 1] - y, dz = to[3 * j + 2] - z, d = dx * nx + dy * ny + dz * nz;
         if (d < along[0] || d > along[1]) continue;
+        // Loin du mauvais côté, seul un tissu qui regarde du même côté est bien le voisin : sous l'aisselle, ce serait la face intérieure d'une manche.
+        if (-side * d > -BELOW && nx * turned[3 * j] + ny * turned[3 * j + 1] + nz * turned[3 * j + 2] < FACES) continue;
         const beside = Math.hypot(dx - nx * d, dy - ny * d, dz - nz * d), cost = beside + Math.abs(d) * 0.3;
         if (beside < BESIDE && cost < least) { least = cost; best = j; }
       }
@@ -71,16 +89,16 @@ function facing(from, normal, to, grid, along) {
   });
 }
 
-/** Distance d'un point au bord libre le plus proche de l'autre tissu, s'il est à moins d'une case ; `FAR` sinon. */
+/** Point du bord libre de l'autre tissu le plus proche, et sa distance s'il est à moins d'une case ; `FAR` sinon. */
 function besideEdge(position, outer, edge) {
-  const rim = Float32Array.from([...edge].flatMap((d, j) => (d ? [] : [...outer.subarray(3 * j, 3 * j + 3)]))), grid = gridOf(rim);
+  const rims = [...edge].flatMap((d, j) => (d ? [] : [j])), rim = Float32Array.from(rims.flatMap((j) => [...outer.subarray(3 * j, 3 * j + 3)])), grid = gridOf(rim);
   return (i) => {
     const [x, y, z] = position.subarray(3 * i, 3 * i + 3);
-    let least = CELL;
+    let least = CELL, at = -1;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
-      for (const j of grid.get(cell(x + a * CELL, y + b * CELL, z + c * CELL)) ?? []) least = Math.min(least, Math.hypot(rim[3 * j] - x, rim[3 * j + 1] - y, rim[3 * j + 2] - z));
+      for (const j of grid.get(cell(x + a * CELL, y + b * CELL, z + c * CELL)) ?? []) { const d = Math.hypot(rim[3 * j] - x, rim[3 * j + 1] - y, rim[3 * j + 2] - z); if (d < least) { least = d; at = rims[j]; } }
     }
-    return least < CELL ? least : FAR;
+    return at < 0 ? { away: FAR, at } : { away: least, at };
   };
 }
 
@@ -99,20 +117,40 @@ export function mended(hidden, tris) {
   });
 }
 
+const SQUEEZE = { reach: 0.075, clear: 0.005, beside: -0.03 }; // ce qu'un haut ample peut dépasser d'une veste, le jour qu'elle garde, et jusqu'où elle le plaque hors de son bord, en mètres
+const FLAT = { from: -0.02, passes: 3 }; // près de l'ouverture, le tissu s'aligne sur ses voisins les plus plaqués : une bosse y ressortirait dès que le pan passe dessus
+/** Recul dont chaque point peut répondre : le plus faible autour de lui. Une veste qui se fierait au sien entrerait dans le triangle d'à côté. @param {Float32Array} press @param {ArrayLike<number>} tris */
+function sure(press, tris) {
+  const out = press.slice();
+  for (let t = 0; t < tris.length; t += 3) { const least = Math.min(press[tris[t]], press[tris[t + 1]], press[tris[t + 2]]); for (let k = 0; k < 3; k++) out[tris[t + k]] = Math.min(out[tris[t + k]], least); }
+  return out;
+}
+
+/** Étale un recul sur ses voisins, pour qu'il ne fasse pas de marche : d'abord au plus fort, puis en moyenne. @param {Float32Array} hidden voir `layered` */
+function eased(press, hidden, tris) {
+  const near = Array.from(press, () => new Set()); for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) [1, 2].forEach((s) => near[tris[t + k]].add(tris[t + ((k + s) % 3)]));
+  let out = press;
+  for (let pass = 0; pass < FLAT.passes; pass++) { const now = out; out = now.map((v, i) => { let m = v; near[i].forEach((j) => { m = Math.max(m, now[j]); }); return pass ? v + (m - v) * smoothstep(FLAT.from, 0, hidden[i]) : m; }); }
+  for (let pass = 0; pass < 3; pass++) { const now = out; out = now.map((v, i) => { let s = v; near[i].forEach((j) => { s += now[j]; }); return s / (near[i].size + 1); }); }
+  return out;
+}
+
 /**
  * @param {{ position: Float32Array, tris: Uint32Array }} inner tissu du dessous, à sa place au repos
  * @param {{ position: Float32Array, tris: Uint32Array }} outer tissu du dessus
- * @returns {{ hidden: Float32Array, bind: Int32Array }} `hidden` : de combien chaque point du dessous est rentré sous le dessus, en mètres ; s'il se voit, son écart au bord, en négatif ;
+ * @param {{ tight?: boolean }} [how] `tight` : le dessus est une veste, qui plaque un haut plus ample qu'elle
+ * @returns {{ hidden: Float32Array, bind: Int32Array, press: Float32Array|null, give: Float32Array|null }} `press` : recul qu'une veste impose à chaque point du dessous, en mètres, et `give` ce sur quoi elle peut compter pour s'approcher ; `hidden` : de combien chaque point du dessous est rentré sous le dessus, en mètres ; s'il se voit, son écart au bord, en négatif ;
  *   `bind` : point du dessous sur lequel chaque point du dessus s'appuie, -1 s'il n'y en a pas
  */
-export function layered(inner, outer) {
-  const reach = CELL * REACH, under = normalsOf(inner.position, inner.tris), over = normalsOf(outer.position, outer.tris), edge = edgeDistance(outer.position, outer.tris);
+export function layered(inner, outer, { tight = false } = {}) {
+  const reach = REACH, below = tight ? -SQUEEZE.reach : BELOW, under = normalsOf(inner.position, inner.tris), over = normalsOf(outer.position, outer.tris), edge = edgeDistance(outer.position, outer.tris);
   const away = besideEdge(inner.position, outer.position, edge);
-  const above = facing(inner.position, under, outer.position, gridOf(outer.position), [BELOW, reach]);
-  return {
-    hidden: mended(Float32Array.from(above, (j, i) => (j < 0 ? -away(i) : edge[j])), inner.tris),
-    bind: facing(outer.position, over, inner.position, gridOf(inner.position), [-reach, -BELOW]),
-  };
+  const above = facing(inner.position, under, outer.position, gridOf(outer.position), [below, reach], over, 1), beside = Array.from(above, (j, i) => (j < 0 ? away(i) : null));
+  const hidden = mended(Float32Array.from(above, (j, i) => (j < 0 ? -beside[i].away : edge[j])), inner.tris);
+  // Le jour entre les deux se mesure jusqu'au plan du dessus, et non jusqu'à son point le plus proche, qui est de biais.
+  const room = (i, j) => { const [a, b] = [3 * i, 3 * j], P = inner.position, Q = outer.position, dot = (u, p, v, q) => u[p] * v[q] + u[p + 1] * v[q + 1] + u[p + 2] * v[q + 2], turn = dot(under, a, over, b), d = [Q[b] - P[a], Q[b + 1] - P[a + 1], Q[b + 2] - P[a + 2]]; return turn > 0.5 ? dot(d, 0, over, b) / turn : dot(d, 0, under, a); };
+  const press = tight ? eased(Float32Array.from(above, (j, i) => { const at = j < 0 ? beside[i].at : j; return at < 0 ? 0 : clamp(SQUEEZE.clear - room(i, at), 0, SQUEEZE.reach) * smoothstep(SQUEEZE.beside, 0, hidden[i]); }), hidden, inner.tris) : null;
+  return { hidden, press, give: press && sure(press, inner.tris), bind: facing(outer.position, over, inner.position, gridOf(inner.position), [-reach, -below], under, -1) };
 }
 
 const SINK = { full: 0.03, by: 0.014 }; // un tissu couvert recule vers le corps : de 14 mm, une fois rentré de 3 cm

@@ -7,7 +7,8 @@ import { FRAME } from '../garment/garment.js';
 export const CORNERS = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map((c) => c.map((v) => v * FRAME));
 const UP = new Vector3(0, 1, 0), SMALL = 0.0062, LARGE = 0.0105;
 
-function createPin(head, steel) {
+/** Une épingle, pointe vers le bas. */
+export function createPin(head, steel) {
   const pin = new Group(), ball = new Mesh(new SphereGeometry(1, 24, 16), head), needle = new Mesh(new CylinderGeometry(0.0007, 0.0005, 0.02, 8), steel);
   ball.position.y = 0.016; needle.position.y = 0.006; ball.castShadow = true;
   pin.add(ball, needle);

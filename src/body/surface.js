@@ -23,6 +23,8 @@ export function armReach([x, y]) {
 // Sous une jupe, la jambe recule moins : par l'ouverture du bas, elle ne doit pas passer derrière le dos de la jupe.
 // En haut de la cuisse, qu'aucun ourlet ne découvre, elle recule plus que la jupe elle-même sous le haut (voir COVERED, garment.js).
 const LEGS = { share: 0.3, from: 0.16, full: 0.24, thigh: 0.7, high: [0.7, 0.8] };
+/** Peau laissée au-dessus de l'ourlet d'un haut court, qui se soulève quand le mannequin marche. */
+export const UNDER_CROP = 0.025;
 const UNDER = 0.07, EDGE = 0.3; // EDGE : part de ce recul au bord d'une manche, où la peau reste visible par l'ouverture
 export const behind = (amount) => `#include <project_vertex>
 mvPosition.xyz *= 1.0 + ${UNDER.toFixed(2)} * (${amount}) / length(mvPosition.xyz); gl_Position = projectionMatrix * mvPosition;`;
@@ -43,11 +45,12 @@ function weave(shader, uWeave, from = 'position') {
 
 function mask(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
-  const shared = `uniform float uSleeve, uCuff, uShut, uSockOn, uTop, uOpen, uSkirt; uniform vec2 uTuck;
+  const shared = `uniform float uSleeve, uCuff, uShut, uScoop, uCrop, uSockOn, uTop, uOpen, uSkirt; uniform vec2 uTuck;
+    float hemAt(vec3 p) { return uTuck.x + uTuck.y * min(1.0, p.x * p.x * 25.0); }
     float reachOf(vec3 p) { float wide = abs(p.x); return wide > (p.y > ${f(ARM.from)} ? ${f(ARM.high)} : ${f(ARM.low)}) ? max(0.0, dot(vec2(wide, p.y) - vec2(${f(SHOULDER[0])}, ${f(SHOULDER[1])}), vec2(${f(AXIS[0])}, ${f(AXIS[1])}))) : -1.0; }`;
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${shared}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += objectNormal * smoothstep(${f(SOCK_TOP + 0.0055)}, ${f(SOCK_TOP - 0.0065)}, rest.y) * smoothstep(${f(COLLAR - 0.03)}, ${f(COLLAR)}, rest.y) * 0.004 * uSockOn;`)
-    .replace('#include <project_vertex>', behind(`reachOf(rest) >= 0.0 ? max(1.0 - smoothstep(uSleeve - 0.03, uSleeve, reachOf(rest)), ${f(EDGE)} * (1.0 - smoothstep(uCuff - 0.012, uCuff, reachOf(rest)))) : rest.y < uTuck.x - 0.1 ? uSkirt * mix(${f(LEGS.share)}, ${f(LEGS.thigh)}, smoothstep(${f(LEGS.high[0])}, ${f(LEGS.high[1])}, rest.y)) * smoothstep(${f(LEGS.from)}, ${f(LEGS.full)}, rest.y) : (1.0 - smoothstep(uTop - 0.01, uTop, rest.y)) * max(max(1.0 - smoothstep(uOpen - 0.03, uOpen - 0.01, rest.y), max(smoothstep(0.1, 0.13, abs(rest.x)), max(uShut, smoothstep(0.045, 0.07, abs(rest.x))) * (1.0 - smoothstep(${f(CHEST[0])}, ${f(CHEST[1])}, rest.y)))), step(rest.z, 0.0) * (1.0 - smoothstep(${f(NAPE[0])}, ${f(NAPE[1])}, rest.y)))`));
+    .replace('#include <project_vertex>', behind(`reachOf(rest) >= 0.0 ? max(1.0 - smoothstep(uSleeve - 0.03, uSleeve, reachOf(rest)), ${f(EDGE)} * (1.0 - smoothstep(uCuff - 0.012, uCuff, reachOf(rest)))) : rest.y < uTuck.x - 0.1 ? uSkirt * mix(${f(LEGS.share)}, ${f(LEGS.thigh)}, smoothstep(${f(LEGS.high[0])}, ${f(LEGS.high[1])}, rest.y)) * smoothstep(${f(LEGS.from)}, ${f(LEGS.full)}, rest.y) : (1.0 - uCrop * (1.0 - smoothstep(0.0, ${f(UNDER_CROP)}, rest.y - hemAt(rest)))) * (1.0 - smoothstep(uTop - 0.01, uTop, rest.y)) * max(max(1.0 - smoothstep(uOpen - 0.03, uOpen - 0.01, rest.y), max(smoothstep(0.1, 0.13, abs(rest.x)), max(uShut, smoothstep(0.045, 0.07, abs(rest.x))) * (1.0 - smoothstep(${f(CHEST[0])}, ${f(CHEST[1])}, rest.y + 0.88 * uScoop * max(0.0, 1.0 - 120.0 * rest.x * rest.x))))), step(rest.z, 0.0) * (1.0 - smoothstep(${f(NAPE[0])}, ${f(NAPE[1])}, rest.y)))`));
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${shared}\nuniform float uReveal, uBare, uWaist, uWide; uniform vec3 uSock;`)
     .replace('#include <color_fragment>', `float reach = reachOf(vRest); bool woven = vRest.y < uReveal - 0.03;
       if (reach >= 0.0) { if (reach < uSleeve && woven) discard; }
@@ -55,7 +58,9 @@ function mask(shader, uniforms) {
       else if (vRest.y > uBare && vRest.y < uTop) {
         // Le bas cache toujours sa part. Le haut, seulement là où il est déjà tissé : sinon le ventre disparaît avant lui.
         if (vRest.y < uWaist) discard;
-        if (woven && (uTop < 5.0 || abs(vRest.x) > 0.1 || vRest.y < uTuck.x + uTuck.y * min(1.0, vRest.x * vRest.x * 25.0) + 0.085)) discard;
+        // Un haut court laisse voir la taille, jusqu'un peu au-dessus de son ourlet.
+        bool shown = uCrop > 0.5 && vRest.y < hemAt(vRest) + ${f(UNDER_CROP)};
+        if (woven && !shown && (uTop < 5.0 || abs(vRest.x) > 0.1 || vRest.y < hemAt(vRest) + 0.085)) discard;
       }
       #include <color_fragment>`)
     .replace('#include <roughnessmap_fragment>', `float sockMask = smoothstep(${f(SOCK_TOP)}, ${f(SOCK_TOP - 0.001)}, vRest.y) * uSockOn;
@@ -76,7 +81,7 @@ export const finishOf = (id) => MANNEQUINS.find((m) => m.id === id) ?? MANNEQUIN
  */
 export function createBodySurface(cover) {
   const uniforms = {
-    uSock: { value: new Color('#ffffff') }, uSockOn: { value: 1 }, uBare: { value: cover.legs }, uWaist: { value: cover.waist }, uTop: { value: cover.top }, uWide: { value: cover.wide }, uSleeve: { value: cover.sleeve }, uCuff: { value: cover.cuff }, uShut: { value: Number(cover.shut) }, uOpen: { value: level(cover.open) }, uSkirt: { value: Number(cover.skirt) }, uTuck: { value: new Vector2(...cover.hem) }, uReveal: { value: 2 },
+    uSock: { value: new Color('#ffffff') }, uSockOn: { value: 1 }, uBare: { value: cover.legs }, uWaist: { value: cover.waist }, uTop: { value: cover.top }, uWide: { value: cover.wide }, uSleeve: { value: cover.sleeve }, uCuff: { value: cover.cuff }, uShut: { value: Number(cover.shut) }, uScoop: { value: cover.scoop }, uCrop: { value: Number(cover.crop) }, uOpen: { value: level(cover.open) }, uSkirt: { value: Number(cover.skirt) }, uTuck: { value: new Vector2(...cover.hem) }, uReveal: { value: 2 },
   };
   const uWeave = { value: 0 }, body = new MeshPhysicalMaterial(), limb = new MeshPhysicalMaterial();
   body.onBeforeCompile = (shader) => { weave(shader, uWeave, 'rest'); mask(shader, uniforms); };

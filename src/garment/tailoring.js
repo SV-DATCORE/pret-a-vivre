@@ -1,5 +1,11 @@
 import { smoothstep } from '../core/sdf.js';
-import { isDrapedType, isImported, isMoulded, layoutOf, WAIST } from './models.js';
+import { ATLAS, DRESS, REGION, SPLIT } from './atlas.js';
+import { lowerRib } from './col-veste.js';
+import { loopsOf } from './couches.js';
+import { etoffesFor, isEtoffe, tintOf } from './etoffes.js';
+import { isDrapedType, isImported, isMoulded, isWhole, layoutOf, modelOf, ownRetouch, WAIST } from './models.js';
+import { recut } from './recoupe.js';
+import { dropsOf, handled } from './tombes.js';
 import { isVesteType } from './vestes.js';
 
 export const FITS = { droite: 'Droite', cintree: 'Cintrée', ample: 'Ample' };
@@ -64,12 +70,16 @@ WEAVES.jupe = { uni: WEAVES.robe.uni, mat: { ...WEAVES.robe.mat, label: 'Lainage
 const HEAVY = { bend: .55, stretch: .99, squash: .90, damp: .966, gravity: .070, follow: .014, hold: .55 };
 WEAVES.veste = {
   uni: { ...WEAVES.jupe.mat, label: 'Drap de laine', tile: .010, bump: .26, cloth: HEAVY },
-  mat: { ...WEAVES.chemise.mat, label: 'Tweed', tile: .020, bump: .62, grain: .16, cloth: HEAVY },
+  mat: { ...WEAVES.chemise.mat, label: 'Bouclette', tile: .020, bump: .62, grain: .16, cloth: HEAVY },
   brillant: { ...WEAVES.robe.brillant, label: 'Satin duchesse', cloth: { ...HEAVY, bend: .40, hold: .45 } },
 };
 /** Matières d'un modèle. Une tenue importée se coupe dans celles de la robe ; un modèle sans fiche prend la popeline de la chemise. */
 export const weavesOf = (type) => WEAVES[type] ?? (isDrapedType(type) ? WEAVES.jupe : isVesteType(type) ? WEAVES.veste : isImported(type) ? WEAVES.robe : WEAVES.chemise);
-export const weaveOf = ({ type, tissu }) => { const own = weavesOf(type); return own[tissu] ?? own.uni; };
+const familyOf = (type) => (isVesteType(type) ? 'veste' : isDrapedType(type) || isWhole(type) || isImported(type) ? 'jupe' : 'haut');
+/** Matière d'une pièce : une des trois de son modèle, ou une étoffe de la tissuthèque. @param {{ type: string, tissu?: string }} design */
+export const weaveOf = ({ type, tissu }) => { const own = weavesOf(type); return own[tissu] ?? (isEtoffe(tissu) ? etoffesFor(familyOf(type))[tissu] : own.uni); };
+/** Matières où l'on peut couper une pièce : celles de son modèle, puis la tissuthèque, sans répéter un nom. @returns {Record<string, object>} */
+export const cloths = (type) => { const own = weavesOf(type), named = new Set(Object.values(own).map((w) => w.label)); return { ...own, ...Object.fromEntries(Object.entries(etoffesFor(familyOf(type))).filter(([, w]) => !named.has(w.label))) }; };
 
 const STEP = 2e-5; // pas des écarts entre deux façons de porter un haut, en mètres : même valeur dans tools/couture/fabrique.py
 // Liberté du tissu juste au-dessus de la ceinture, quand le haut est rentré.
@@ -97,18 +107,59 @@ export function hollows(position, tris) {
   return sum.map((v, i) => Math.min(1, Math.max(0, (v / (count[i] || 1) - .015) * 5)));
 }
 
+// Place des trois coupes sur le curseur de la taille : entre deux, le tissu tombe entre ce que Blender a simulé pour l'une et pour l'autre.
+export const FULLNESS = { cintree: -1, droite: 0, ample: 1 };
+/** Le tissu tel que Blender l'a simulé, dans la coupe, le porté et la main demandés. @param {number} [taille] place de la taille, de -1 (cintrée) à 1 (ample) : elle l'emporte sur la coupe */
+function draped({ position, drapes: own, simTris }, design, taille = FULLNESS[design.coupe] ?? 0) {
+  const { port = 'libre' } = design, simulated = dropsOf(design), drapes = simulated ?? own;
+  const shares = [[taille < 0 ? 'cintree' : 'ample', Math.abs(taille)], ['droite', 1 - Math.abs(taille)]].flatMap(([name, share]) => { const drape = drapes?.[`${name}-${port}`]; return drape && share ? [[drape, share * STEP]] : []; });
+  const worn = shares.length ? position.map((v, i) => shares.reduce((s, [drape, share]) => s + drape[i] * share, v)) : position;
+  return simulated ? worn : handled(worn, simTris, design);
+}
+
+const LEGS_JOIN = .17; // part d'un pantalon, en haut, où les deux jambes n'en font qu'une : un ourlet n'y touche pas
+const FLARE = ({ id }) => id === REGION.skirt;
+const HEM_ROOM = 0.012; // tissu gardé sous l'ourlet sur la feuille
+/** Part d'un allongement que la feuille ne peut pas suivre : sous `floor`, elle porte déjà une autre pièce, ou finit. @param {number} floor en mètres */
+const above = (floor) => (heights, by) => 1 - Math.min(1, Math.max(0, heights.reduce((low, v) => Math.min(low, v), Infinity) - floor - HEM_ROOM) / by);
+/** Ce que la coupe d'une pièce impose à ses retouches (voir `recut`). */
+function shapeOf(type) {
+  const model = modelOf(type);
+  if (isVesteType(type)) return { flip: true, from: model.upper, keep: above(0) };
+  if (isDrapedType(type)) return { keep: 1, from: model.legs ? LEGS_JOIN : 0 };
+  if (isWhole(type)) return { keep: 1, hem: FLARE, disc: (panel) => (FLARE(panel) ? DRESS.skirt.at : null) };
+  return isMoulded(type) ? { keep: 1, from: model.upper } : { keep: above(SPLIT * ATLAS) };
+}
+
+const necks = new WeakMap();
+/** Points du bord de l'encolure : le plus haut des bords libres. */
+function neckOf({ position, simTris }) {
+  if (!necks.has(simTris)) {
+    const height = (loop) => loop.reduce((s, i) => s + position[3 * i + 1], 0) / loop.length;
+    necks.set(simTris, loopsOf(simTris).reduce((top, loop) => (height(loop) > height(top) ? loop : top)));
+  }
+  return necks.get(simTris);
+}
+
+/** Applique les retouches. `flat` : la pièce d'avant, sur laquelle un logo a sa vraie taille. */
+function altered(part, type, { taille: _, ...cuts }) {
+  if (!Object.keys(cuts).length) return part;
+  const out = recut(part, layoutOf(type), cuts, shapeOf(type));
+  return { ...out, flat: part.position, ...(cuts.col && part.collar && { scooped: neckOf(part), collar: lowerRib(part.collar, part, out, neckOf(part)) }) };
+}
+
 /**
- * Le haut dans sa coupe et sa façon d'être porté, tel que Blender l'a simulé. Rentré, le pan est tenu par la ceinture.
+ * Le haut dans sa coupe et sa façon d'être porté, tel que Blender l'a simulé, puis retouché. Rentré, le pan est tenu par la ceinture.
  * @param {object} source pièce de geometrie.bin ; `drapes` : écarts avec la coupe droite sortie, par « coupe-port »
- * @param {{ type: string, coupe?: string, port?: string }} design
+ * @param {{ type: string, coupe?: string, port?: string, retouches?: object, retouche?: object }} design
  */
 export function fitPattern(source, design) {
-  const { coupe = 'droite', port = 'libre' } = design, drape = source.drapes?.[`${coupe}-${port}`], { trunk } = layoutOf(design.type);
-  const position = drape ? source.position.map((v, i) => v + drape[i] * STEP) : source.position, fold = hollows(position, source.simTris);
+  const { coupe = 'droite', port = 'libre' } = design, { trunk } = layoutOf(design.type), cuts = ownRetouch(design);
+  const part = altered({ ...source, position: draped(source, design, cuts.taille) }, design.type, cuts), { position } = part, fold = hollows(position, source.simTris);
   // Baleiné, un bustier fait corps avec le buste : s'il flottait, fût-ce d'un millimètre, la poitrine passerait au travers en marchant.
-  if (isMoulded(design.type)) return { ...source, position, fold, slack: source.slack.map((free, i) => free * (1 - smoothstep(0, .03, position[3 * i + 1] - WAIST))) };
-  if (port !== 'rentre') return { ...source, position, fold };
-  const slack = source.slack.map((free, i) => {
+  if (isMoulded(design.type)) return { ...part, fold, slack: part.slack.map((free, i) => free * (1 - smoothstep(0, .03, position[3 * i + 1] - WAIST))) };
+  if (port !== 'rentre') return { ...part, fold };
+  const slack = part.slack.map((free, i) => {
     const h = position[3 * i + 1] - WAIST;
     if (h >= .34 || Math.abs(source.position[3 * i]) > trunk) return free;
     if (h <= .016) return 0;
@@ -117,7 +168,7 @@ export function fitPattern(source, design) {
     return Math.min(free, TUCKED_SLACK[coupe] * smoothstep(.016, .20, h) * (1 - upper) + free * upper);
   });
   const buttons = source.buttons?.filter((_, i) => position[source.buttons[i - (i % 3)] * 3 + 1] > WAIST + .033);
-  return { ...source, position, slack, buttons, fold };
+  return { ...part, slack, buttons, fold };
 }
 
 /** Pose une matière : reflets, armure à l’échelle de la feuille de patron, et profondeur des plis. */
@@ -129,6 +180,7 @@ export function applyWeave({ material, collarMaterial, uniforms, detailFor }, de
     m.sheenRoughness = weave.sheenRough ?? weave.rough;
     if ('specularIntensity' in m && weave.spec != null) m.specularIntensity = weave.spec;
     m.sheenColor.set(design.corps).lerp(white, weave.sheenLift ?? .18);
+    m.metalness = weave.metal ?? 0;
   }
   uniforms.uDetailScale.value = layoutOf(design.type).size / weave.tile;
   uniforms.uDetailAmp.value = weave.bump;
@@ -136,5 +188,7 @@ export function applyWeave({ material, collarMaterial, uniforms, detailFor }, de
   if (uniforms.uWeaveGrain) uniforms.uWeaveGrain.value = weave.grain ?? .05;
   if (uniforms.uRoughVar) uniforms.uRoughVar.value = weave.roughVar ?? .07;
   if (uniforms.uFoldAmp) uniforms.uFoldAmp.value = weave.foldAmp ?? 1.0;
+  const tint = tintOf(design);
+  if (uniforms.uTint) { uniforms.uTinted.value = tint ? 1 : 0; if (tint) uniforms.uTint.value.set(tint); }
 }
 const white = { r: 1, g: 1, b: 1 };

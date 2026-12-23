@@ -14,6 +14,8 @@ const sheetOf = (kind) => createLayout({ name: `veste-${kind}`, size: SIDE, trun
   { id: REGION.sleeveR, name: 'Manche droite', hits: HITS.brasD, box: [.5, SPLIT / SIDE, FAR, FAR] },
 ] });
 
+/** Hauteur, en part de la feuille, au-dessus de laquelle les manches sont rangées, poignet en haut. */
+export const UPSIDE_DOWN = SPLIT / SIDE;
 /** Point d'une pièce sur la feuille. @param {number} piece rang de `REGION`, de 0 à 3 @param {number} u écart au milieu @param {number} h hauteur du patron, ou longueur le long du bras */
 export const vesteUV = (piece, u, h) => {
   const x = CX[piece % 2] + (piece === REGION.back || piece === REGION.sleeveR ? -u : u);
@@ -21,12 +23,13 @@ export const vesteUV = (piece, u, h) => {
 };
 
 /**
+ * `upper` : part de la hauteur, en haut, qu'un nouvel ourlet laisse en place, revers et bouton compris ;
  * `sleeve`, `cuff` : longueur de bras couverte et bord de la manche ; `closed` : hauteurs où les deux devants se croisent, dans le repère du patron ;
  * `sway` : liberté de l'ourlet, en mètres ; `long` : descend sur les cuisses et s'écarte à chaque pas ; `shins` : tient compte de toute la jambe ; `follow` : part des jambes dans le mouvement ; `pockets` : hauteur, écart et largeur des poches.
  */
 export const VESTES = {
-  blazer: { label: 'Blazer', detail: 'Col tailleur, un bouton, coins arrondis', hem: .80, sleeve: .52, cuff: .545, closed: [1.045, 1.165], sway: .030, pockets: { at: .955, off: .135, width: .125 }, chest: true },
-  manteau: { label: 'Manteau', detail: 'Col châle, au-dessus du genou', hem: .48, sleeve: .53, cuff: .555, closed: [.930, 1.100], sway: .085, long: true, around: true, shins: true, follow: .12, pockets: { at: .900, off: .165, width: .145 } },
+  blazer: { label: 'Blazer', detail: 'Col tailleur, un bouton, coins arrondis', hem: .80, upper: .66, sleeve: .52, cuff: .545, closed: [1.045, 1.165], sway: .030, pockets: { at: .955, off: .135, width: .125 }, chest: true },
+  manteau: { label: 'Manteau', detail: 'Col châle, au-dessus du genou', hem: .48, upper: .57, sleeve: .53, cuff: .555, closed: [.930, 1.100], sway: .085, long: true, around: true, shins: true, follow: .12, pockets: { at: .900, off: .165, width: .145 } },
 };
 export const isVeste = (kind) => typeof kind === 'string' && Object.hasOwn(VESTES, kind);
 /** Nom d'une veste parmi les pièces simulées. */

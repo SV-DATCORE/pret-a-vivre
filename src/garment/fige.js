@@ -1,8 +1,6 @@
 // Tenue figée : la pose et le tombé du moment, en maillages ordinaires et matières standard. Le rendu réaliste ne connaît
 // ni squelette, ni tissu simulé, ni nuanceur du studio : tout ce qu'ils font à l'écran est posé ici dans la géométrie et les images.
-import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Matrix3, Matrix4, Mesh, MeshPhysicalMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3,
-} from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, NoColorSpace, SRGBColorSpace, Vector2 } from 'three';
 import { decalPatch, keepTriangles } from '../export/surface.js';
 import { twillNormals } from '../body/bas.js';
 import { BELT } from '../body/belt.js';
@@ -10,45 +8,28 @@ import { SHEET, stitched } from '../body/piqures.js';
 import { shoesOf } from '../body/souliers.js';
 import { dressBody, SHOE_PARTS } from '../export/pieces.js';
 import { REGION } from './atlas.js';
+import { couponOf } from './coupon.js';
 import { regionAt, resolveDesign, resolvePlacements } from './design.js';
 import { weaveTexture } from './fabric.js';
 import { wornCollar } from './garment.js';
 import { bottomsOf } from './models.js';
 import { shownIn, wornPieces } from './portees.js';
 import { lifted } from './col-veste.js';
+import { clearedCloth, inPose, legsIn, outOfLegs, OVER_GAP, SKIN_GAP } from './jambes.js';
 import { fitPattern, weaveOf } from './tailoring.js';
+import { dyed, reliefTile, tileSize } from './teinture.js';
 
+export { inPose };
 const RELIEF = 4096; // côté de l'image qui réunit coutures et armure du tissu : un tiers de millimètre par pixel
 
 /** Géométrie three.js d'une pièce `{ position, normal, uv?, index }`. */
-function geometryOf({ position, normal, uv, index }) {
+function geometryOf({ position, normal, uv, color, index }) {
   const g = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
   g.setIndex(new BufferAttribute(index, 1));
   if (uv) g.setAttribute('uv', new BufferAttribute(uv, 2));
+  if (color) g.setAttribute('color', new BufferAttribute(color, 3));
   if (normal) g.setAttribute('normal', new BufferAttribute(normal, 3)); else g.computeVertexNormals();
   return g;
-}
-
-/**
- * Amène une pièce du repos à la pose du mannequin.
- * @param {{ position: Float32Array, normal?: Float32Array, skinIndex: Uint8Array, skinWeight: Uint8Array }} part
- * @param {Matrix4[]} moves déplacement de chaque os depuis le repos
- */
-export function inPose(part, moves) {
-  const normal = part.normal ?? geometryOf(part).attributes.normal.array;
-  const position = new Float32Array(part.position.length), turned = new Float32Array(normal.length);
-  const p = new Vector3(), n = new Vector3(), v = new Vector3(), w = new Vector3(), turns = moves.map((m) => new Matrix3().setFromMatrix4(m));
-  for (let i = 0; i < position.length / 3; i++) {
-    p.set(0, 0, 0); n.set(0, 0, 0);
-    for (let k = 0; k < 4; k++) {
-      const share = part.skinWeight[4 * i + k] / 255, bone = part.skinIndex[4 * i + k];
-      if (!share) continue;
-      p.addScaledVector(v.fromArray(part.position, 3 * i).applyMatrix4(moves[bone]), share);
-      n.addScaledVector(w.fromArray(normal, 3 * i).applyMatrix3(turns[bone]), share);
-    }
-    p.toArray(position, 3 * i); n.normalize().toArray(turned, 3 * i);
-  }
-  return { ...part, position, normal: turned };
 }
 
 /** Réduit une tuile d'armure à la taille qu'elle aura dans l'image finale, en moyennant : sinon les fils se brouillent. */
@@ -67,7 +48,7 @@ export function shrunk({ data, width }, size) {
 function relief(seams, { weave, tile: side, bump }, sheet, across) {
   const canvas = Object.assign(document.createElement('canvas'), { width: across, height: across }), ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(seams, 0, 0, across, across);
-  const image = ctx.getImageData(0, 0, across, across), px = image.data, size = Math.max(4, Math.round((across * side) / sheet)), tile = shrunk(weaveTexture(weave).image, size);
+  const image = ctx.getImageData(0, 0, across, across), px = image.data, size = tileSize(side, sheet, across), tile = shrunk(weaveTexture(weave).image, size);
   for (let y = 0; y < across; y++) {
     const row = ((across - 1 - y) % size) * size;
     for (let x = 0; x < across; x++) {
@@ -82,22 +63,33 @@ function relief(seams, { weave, tile: side, bump }, sheet, across) {
 const cloned = (material, extra) => Object.assign(new MeshPhysicalMaterial().copy(material), extra);
 
 /** Une pièce de tissu, son col et ses boutons. Rend ce qu'il faut pour y poser des logos. */
-function stillPiece({ label, garment, design, role }, { silhouette, moves, own, add }) {
-  const { position, normal, uv, rest, under } = garment.mesh.geometry.attributes, { layout, geo: sewn, material } = garment, main = role === 'haut', named = main ? '' : ` ${label.toLowerCase()}`;
-  const world = { position: position.array.slice(), normal: normal.array.slice(), uv: uv.array.slice(), index: garment.mesh.geometry.index.array };
+function stillPiece({ label, garment, design, role }, { silhouette, moves, legs, own, add }, gap) {
+  const { normal, uv, rest, under } = garment.mesh.geometry.attributes, { layout, tailored: sewn, material } = garment, main = role === 'haut', named = main ? '' : ` ${label.toLowerCase()}`;
+  const world = { position: clearedCloth(garment, legs, gap).surface, normal: normal.array.slice(), uv: uv.array.slice(), index: garment.mesh.geometry.index.array };
   const seen = shownIn({ depth: (i) => under.getX(i), height: (i) => rest.getY(i), wide: (i) => Math.abs(rest.getX(i)), trunk: design.port === 'rentre' ? layout.trunk : null });
   const fabric = own(cloned(material, { name: main ? 'Tissu' : label, color: new Color('#ffffff'), normalScale: new Vector2(1, 1) }));
-  fabric.map = own(material.map.clone());
+  const cloth = dyed(material.map.image, design);
+  fabric.map = own(cloth === material.map.image ? material.map.clone() : Object.assign(new CanvasTexture(cloth), { colorSpace: SRGBColorSpace, anisotropy: 8 }));
   fabric.normalMap = own(relief(material.normalMap.image, weaveOf(design), layout.size, main ? RELIEF : RELIEF / 2));
   add(garment.mesh.name, geometryOf(keepTriangles(world, seen)), fabric);
-  const stiff = sewn.collar && inPose(wornCollar(sewn.collar, design, silhouette, fitPattern(sewn, design)), moves), fall = garment.lapel?.world;
+  const stiff = sewn.collar && inPose(wornCollar(sewn.collar, design, silhouette, sewn), moves), fall = garment.lapel?.world;
   const collar = fall ? { ...stiff, position: lifted(stiff.position, stiff.normal).map((v, i) => v + fall[i]) } : stiff;
-  if (collar) add(`Col${named}`, geometryOf(collar), own(cloned(garment.collarMaterial, { name: `Col${named}`, map: null, normalMap: null })));
+  // Un col coupé dans le tissu du visiteur garde son image ; les autres sont d'une seule teinte.
+  const cloak = couponOf(design) && garment.collarMaterial.map?.image?.width > 1 ? own(garment.collarMaterial.map.clone()) : null;
+  if (collar) add(`Col${named}`, geometryOf(collar), own(cloned(garment.collarMaterial, { name: `Col${named}`, map: cloak, normalMap: null })));
   if (garment.buttons.count) {
     const metal = own(cloned(garment.buttons.material, { name: `Boutons${named}` })), place = new Matrix4();
-    for (let i = 0; i < garment.buttons.count; i++) { garment.buttons.getMatrixAt(i, place); add(`Bouton_${i + 1}${named}`, garment.buttons.geometry.clone().applyMatrix4(place), metal); }
+    for (let i = 0; i < garment.buttons.count; i++) { garment.buttons.getMatrixAt(i, place); outOfLegs(Float32Array.from(place.elements.slice(12, 15)), legs, gap + OVER_GAP, garment.swings).forEach((v, k) => { place.elements[12 + k] = v; }); add(`Bouton_${i + 1}${named}`, garment.buttons.geometry.clone().applyMatrix4(place), metal); }
   }
+  for (const { name, role: matter, part } of garment.finery.still()) add(`${name}${named}`, geometryOf({ ...part, position: outOfLegs(part.position, legs, gap + OVER_GAP, garment.swings) }), own(stillTrim(`${name}${named}`, matter, garment.finery, design, own)));
   return { world, collar };
+}
+
+/** Matière d'une garniture pour un rendu qui n'a pas le nuanceur du studio : l'armure de la pièce, en relief ordinaire. */
+function stillTrim(name, role, finery, design, own) {
+  const used = finery.matter(role);
+  if (role !== 'tissu' && role !== 'ruban') return cloned(used, { name });
+  return cloned(used, { name, map: role === 'tissu' && used.map.repeat.x !== 1 ? own(used.map.clone()) : null, normalMap: own(reliefTile(weaveOf(design))), normalScale: new Vector2(1, 1) });
 }
 
 function stillLogos(garment, { world, collar }, placed, { baker, own, add }) {
@@ -149,9 +141,9 @@ export function stillOutfit(studio, look) {
   });
 
   // Les pièces de tissu, telles que la simulation les tient à cet instant.
-  const tools = { silhouette, moves, own, add };
-  for (const piece of wornPieces(studio, design)) {
-    const still = stillPiece(piece, tools);
+  const tools = { silhouette, moves, legs: legsIn(mannequin, moves), own, add };
+  for (const [k, piece] of wornPieces(studio, design).entries()) {
+    const still = stillPiece(piece, tools, SKIN_GAP + k * OVER_GAP);
     if (piece.role === 'haut') stillLogos(piece.garment, still, resolvePlacements(design, look.placements).filter((p) => p.on !== 0), { baker, own, add });
   }
   root.dispose = () => { root.removeFromParent(); owned.forEach((thing) => thing.dispose()); owned.length = 0; };

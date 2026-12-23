@@ -1,0 +1,16 @@
+/* La tissuthèque : des échantillons ronds, comme sous un compte-fils. */
+.etoffes .rangee { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.etoffes .choix > span { min-height: 0; padding: 5px 1px 4px; font-size: 0.68rem; line-height: 1.15; }
+.etoffe { display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; }
+.echantillon { display: block; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgb(29 13 20 / 0.45); background: var(--trait); }
+.choix input:checked + span .echantillon { border-color: var(--papier); }
+/* Le tissu du visiteur, sous la tissuthèque. */
+.votre-tissu { padding-top: 10px; border-top: 1px solid var(--trait); gap: 8px; }
+.votre-tissu [hidden] { display: none; }
+.coupon-porte { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; }
+.coupon { display: block; width: 72px; height: 72px; background: var(--perle); }
+@media (min-width: 900px) {
+  .etoffes .rangee { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .etoffes .choix > span { padding: 8px 2px 7px; font-size: 0.82rem; }
+  .echantillon { width: 62px; height: 62px; }
+}

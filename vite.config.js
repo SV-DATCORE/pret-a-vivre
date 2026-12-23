@@ -8,6 +8,7 @@ const COVERED = [
   'src/monde/voyage.js',
   'src/rendu/geometrie.js', 'src/rendu/ciel.js', 'src/rendu/dessous.js', 'src/rendu/matieres.js', 'src/rendu/niveaux.js', 'src/rendu/scene.js', 'src/vue/calculs.js', 'src/vue/historique.js', 'src/vue/raccourcis.js',
   'src/garment/models.js', 'src/garment/tailoring.js', 'src/garment/cover.js', 'src/garment/robe.js', 'src/garment/fige.js',
+  'src/garment/{retouches,recoupe,etoffes,tombes,teinture,coupon,couture,garnitures,passementerie,surpiqures,jambes}.js', 'src/coupon/{cadre,raccord}.js', 'src/versions/{ecart,photos,comparer}.js', 'src/ui/tenir.js', 'src/export/colonne.js', 'src/studio/{epingles,tissus}.js',
   'src/garment/souples.js', 'src/export/fiche.js', 'src/export/tombe.js', 'src/garment/col-veste.js', 'src/body/volumes.js', 'src/garment/vestes.js', 'src/garment/portees.js', 'src/garment/couches.js', 'src/garment/enjambee.js', 'src/garment/liens.js', 'src/studio/rayons.js',
   'src/dessin/!(ouvrier|table|image|calque|reglages|choix|comparer).js', 'src/garment/feuille.js', 'src/studio/importees.js',
   'src/forge/!(worker).js', 'src/core/**', 'src/body/**', 'src/garment/cloth.js', 'src/garment/atlas.js', 'src/garment/design.js', 'src/logo/stitches.js', 'src/logo/quantize.js', 'src/state.js', 'src/export/surface.js',

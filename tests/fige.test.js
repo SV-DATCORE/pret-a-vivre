@@ -2,6 +2,7 @@
 import { Matrix4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { beltPart } from '../src/body/belt.js';
+import { toGeometry } from '../src/body/mannequin.js';
 import { pairOf } from '../src/body/souliers.js';
 import { BONES } from '../src/body/skeleton.js';
 import { bareUnder, coverOf } from '../src/garment/cover.js';
@@ -53,6 +54,18 @@ describe('mannequin habillé des fichiers et du rendu', () => {
     dressBody(geo, bottomsOf(design), design, { name: 'Mannequin' }, (name, part) => { pieces[name] = part; });
     return { design, pieces };
   };
+  it('dans un fichier 3D, la jambe s’arrête un peu sous l’ourlet et s’amincit dessous', () => {
+    const design = resolveDesign({ ...CHEMISE, type: 'robe', port: 'libre' }), take = (options) => { let body; dressBody(geo, bottomsOf(design), design, { name: 'Mannequin' }, (name, part) => { if (name === 'Mannequin') body = part; }, options); return body; };
+    const hem = coverOf(design).hem[0], legs = (part) => all(part.position).filter(([x, y]) => Math.abs(x) < 0.2 && y < 0.95 && y > hem + 0.03), stiff = take({ stiff: true }), soft = take();
+    expect(stiff.index.length).toBeLessThan(soft.index.length); const used = [...new Set(stiff.index)].map((i) => stiff.position[3 * i + 1]).filter((y) => y < 0.95); expect(Math.max(...used)).toBeLessThan(hem + 0.09);
+    expect(legs(stiff).length).toBeLessThanOrEqual(legs(soft).length);
+    // Au-dessus de l'ourlet la peau est en retrait ; à la cheville elle n'a pas bougé.
+    const wide = (part, y) => Math.max(...all(part.position).filter((p) => Math.abs(p[1] - y) < 0.008 && p[0] > 0).map((p) => p[2])); expect(wide(soft, hem + 0.045) - wide(stiff, hem + 0.045)).toBeGreaterThan(0.008); expect(wide(stiff, 0.2)).toBeCloseTo(wide(soft, 0.2), 5);
+  });
+  it('garde la couleur portée par chaque point : un bouton de corne reste brun', () => {
+    const part = { position: new Float32Array(9), normal: new Float32Array(9), color: Float32Array.from([0.2, 0.1, 0, 0.2, 0.1, 0, 0.2, 0.1, 0]), skinIndex: new Uint8Array(12), skinWeight: new Uint8Array(12), index: Uint32Array.from([0, 1, 2]) };
+    expect([...toGeometry(part).attributes.color.array]).toEqual([...part.color]); expect(toGeometry({ ...part, color: undefined }).attributes.color).toBeUndefined();
+  });
   it('réunit les bonnes pièces pour chaque tenue', () => {
     const shoes = ['Chaussures', 'Garnitures', 'Semelles'], names = (patch) => Object.keys(worn(patch).pieces).sort();
     expect(names({ type: 'robe', port: 'libre' })).toEqual(['Mannequin', 'Mains', 'Pieds', ...shoes].sort());

@@ -123,8 +123,8 @@ await page.evaluate(async ([least, most]) => {
     return Math.hypot((spot.x + 1) * W / 2 - x, (1 - spot.y) * H / 2 - y) < NEAR;
   });
   window.percees = async (patch, still, strides) => {
-    store.dispatch('setDesign', { port: 'libre', bottom: undefined, toile: 'uni', tissu: 'uni', drap: 'uni', veste: undefined, coupe: 'droite', ...patch });
-    await Promise.all([studio.tops.open(patch.type), studio.drapes.open(patch.bottom), studio.vestes.open(patch.veste)]);
+    store.dispatch('setDesign', { port: 'libre', bottom: undefined, toile: 'uni', tissu: 'uni', drap: 'uni', veste: undefined, coupe: 'droite', retouches: undefined, garnitures: undefined, ...patch });
+    await Promise.all([studio.tops.open(patch.type), studio.drapes.open(patch.bottom), studio.vestes.open(patch.veste)]); for (let k = 0; k < 200 && studio.fetching; k++) await wait(40);
     await wait(60);
     const { wardrobe } = studio, found = [];
     wardrobe.settle();
@@ -167,8 +167,9 @@ await page.evaluate(async ([least, most]) => {
       ctx.strokeStyle = '#0f0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(last.x, last.y, 24, 0, 7); ctx.stroke();
       worst = { hole: last, url: url.toDataURL('image/jpeg', 0.9) };
     };
-    for (const pose of still) { studio.show.direct(pose); wardrobe.reset(); run(45); judge(pose, found.length); }
-    studio.show.direct('defiler'); wardrobe.reset(); run(30);
+    const install = (pose) => { studio.show.direct(pose); studio.show.update(0, false); mannequin.root.updateMatrixWorld(true); wardrobe.reset(); }; // le tissu se pose sur la nouvelle attitude, comme à l'écran
+    for (const pose of still) { install(pose); run(45); judge(pose, found.length); }
+    install('defiler'); run(30);
     for (let k = 0; k < strides; k++) { run(17); judge(`defiler ${k}`, found.length); }
     return { found, worst: worst?.url ?? null };
   };

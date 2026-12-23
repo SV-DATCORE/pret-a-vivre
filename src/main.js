@@ -18,6 +18,7 @@ import { createStore, INITIAL } from './state.js';
 import { createStudio } from './studio.js';
 import { createFilm } from './ui/film.js';
 import { createFrameLoop } from './ui/frame-loop.js';
+import { createHold } from './ui/tenir.js';
 import { createExamplesPanel } from './ui/panels/examples.js';
 import { createLogoPanel } from './ui/panels/logo.js';
 import { createOutfitPanel } from './ui/panels/outfit.js';
@@ -58,11 +59,11 @@ const atHome = () => store.get().step === HOME, loadFaces = (faces) => Promise.a
 // Pendant la fabrication d'un fichier, la scène est prêtée : rien ne doit changer l'état.
 const filming = () => shell.dialog.open;
 // Pendant qu'on taille un dessin, la scène attend derrière la table.
-const busy = () => filming() || Boolean(house.table?.opened);
+const busy = () => filming() || Boolean(house.table?.opened) || Boolean(house.cloth?.opened) || house.held;
 const addressOf = (step) => (step === HOME ? location.pathname + location.search : `#${step}`);
 const once = (make) => { let made = null; return () => (made ??= make().catch((e) => { made = null; throw e; })); };
 
-const panels = {}, house = { entrance: null, studio: null, table: null, building: false, urgent: false };
+const panels = {}, house = { entrance: null, studio: null, table: null, building: false, urgent: false, held: false };
 const renderer = openRenderer(), theatre = renderer && createTheatre({ renderer, home: atHome });
 let turns = 0, target = HOME, drawSpools = () => {};
 const loop = theatre && createFrameLoop({
@@ -142,14 +143,40 @@ async function draw(file = null) {
     await openTable(); house.table.open(file);
   } catch (e) { console.error(e); shell.notify('La table de coupe n’a pas pu s’ouvrir. Vérifiez votre connexion, puis réessayez.'); }
 }
+// La planche à tissus : chargée au premier coupon. `piece` : ce qu'on y coupe (haut, bas ou veste).
+const openPlank = once(async () => {
+  const { createPlank } = await import('./coupon/planche.js');
+  house.cloth = createPlank({
+    host: document.body, onOpen: () => loop.pause(), onClose: () => loop.resume(),
+    onCut: (cloth, piece) => {
+      const { sur = [] } = store.get().design.coupon ?? {};
+      store.dispatch('setCoupon', { ...cloth, sur: piece ? [...sur, piece] : sur }); store.dispatch('set', { tab: 'tissus' });
+      house.studio.rig.to('tenue'); shell.notify('Votre tissu est coupé. Réglez la taille de son motif, ou coupez-y d’autres pièces.');
+    },
+  });
+});
+const cloth = {
+  /** Ouvre la planche, avec la photo si elle est déjà choisie. @param {'haut'|'bas'|'veste'} piece @param {File|null} [file] @param {boolean} [fresh] une autre photo que celle qui y est encore */
+  async open(piece, file = null, fresh = false) {
+    if (busy()) return;
+    try {
+      await go('tenue');
+      if (!house.studio || store.get().step !== 'tenue') return;
+      await openPlank(); house.cloth.open(piece, file, fresh);
+    } catch (e) { console.error(e); shell.notify('La planche à tissus n’a pas pu s’ouvrir. Vérifiez votre connexion, puis réessayez.'); }
+  },
+  /** La photo du tissu porté est-elle encore là, pour la recadrer ? @param {string} id */
+  holds: (id) => Boolean(id) && house.cloth?.cut === id,
+};
 // À l'étape Griffe, une image déposée est une griffe. Ailleurs, on demande.
 const askUse = once(async () => (await import('./dessin/choix.js')).createChoice(document.body));
 async function drop(file) {
   if (!file || filming()) return;
   if (house.table?.opened) { house.table.open(file); return; }
+  if (house.cloth?.opened) { house.cloth.open(null, file); return; }
   if (store.get().step === 'logo') { useFile(file); return; }
   const use = await askUse().then((ask) => ask(file)).catch((e) => { console.error(e); return null; });
-  if (use === 'tenue') draw(file); else if (use === 'griffe') useFile(file);
+  if (use === 'tenue') draw(file); else if (use === 'tissu') cloth.open('haut', file); else if (use === 'griffe') useFile(file);
 }
 
 // Une création reçue par un lien se porte aussitôt, et s'avance sur la piste.
@@ -181,7 +208,7 @@ function bindHistory() {
   store.subscribe((s, b) => {
     if (s.step !== b.step && (location.hash.slice(1) || HOME) !== s.step) history.pushState(null, '', addressOf(s.step));
   });
-  addEventListener('popstate', () => { house.table?.close(); if (filming()) { history.pushState(null, '', addressOf(store.get().step)); return; } const step = location.hash.slice(1), code = codeIn(location.hash); if (code !== null) { receive(code); return; } go(known(step) ? step : HOME); });
+  addEventListener('popstate', () => { house.table?.close(); house.cloth?.close(); if (filming()) { history.pushState(null, '', addressOf(store.get().step)); return; } const step = location.hash.slice(1), code = codeIn(location.hash); if (code !== null) { receive(code); return; } go(known(step) ? step : HOME); });
 }
 
 function createDownloader(studio, onStart) {
@@ -217,7 +244,7 @@ async function mountStudio() {
   // Pendant le grand défilé, la couleur de l'interface suit la salle du passage.
   const shown = (state) => ({ ...state, set: studio.decor });
   const syncWindow = () => { shell.update(shown(store.get()), windowMode.camera); panels.defile?.update(store.get()); };
-  const context = { store, studio, go: (step, rail) => { if (rail) panels.exemples.open(rail); return go(step); }, vestiaire, share, windowMode, download: createDownloader(studio, () => render.pause()), notify: shell.notify, pickFile: () => picker.click(), draw, spoolPicker: createSpoolPicker };
+  const context = { store, studio, go: (step, rail) => { if (rail) panels.exemples.open(rail); return go(step); }, vestiaire, share, windowMode, download: createDownloader(studio, () => render.pause()), notify: shell.notify, pickFile: () => picker.click(), draw, cloth, spoolPicker: createSpoolPicker, view: () => house.view, hold: createHold({ loop, house }), idle: () => loop.paused, photo: () => takePortrait(studio) };
   await breathe();
   Object.assign(panels, { logo: createLogoPanel(context), tenue: createOutfitPanel(context), defile: createShowPanel(context), exemples: createExamplesPanel(context) });
   drawSpools = createSpoolRenderer(studio);

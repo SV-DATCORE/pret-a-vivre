@@ -5,7 +5,7 @@ import { resting, volumes } from '../src/body/volumes.js';
 import { coverOf } from '../src/garment/cover.js';
 import { createCloth, depths } from '../src/garment/cloth.js';
 import { edgeDistance, lasting, layered, mended, normalsOf, openButtons, pressCollar, sinkAt } from '../src/garment/couches.js';
-import { createStride } from '../src/garment/enjambee.js';
+import { createStride, sampled } from '../src/garment/enjambee.js';
 import { batched, relax, unfold } from '../src/garment/liens.js';
 import { shownIn, tuckedUnder, wornPieces } from '../src/garment/portees.js';
 import { coarsestOf, enrollDraped, isDrapedType, MODELS } from '../src/garment/models.js';
@@ -42,6 +42,24 @@ describe('couches', () => {
     const { hidden, bind } = layered(inner, outer);
     hidden.forEach((d, i) => { const y = height(inner.position, i); if (y < 0.86) expect(d).toBeCloseTo(-0.12, 6); if (y > 0.885 && y < 0.899) { expect(d).toBeLessThan(0); expect(d).toBeGreaterThan(-0.03); } if (y > 0.97) expect(d).toBeGreaterThan(0.04); });
     bind.forEach((j, i) => { if (height(outer.position, i) < 1.05) expect(j).toBeGreaterThanOrEqual(0); if (height(outer.position, i) > 1.15) expect(j).toBe(-1); });
+  });
+  it('une veste ajustée plaque le haut ample qui la dépasse, et lui seul', () => {
+    const loose = tube({ radius: 0.18, low: 0.7, high: 1.2 }), jacket = tube({ radius: 0.15, low: 0.9, high: 1.3 }), { press, hidden } = layered(loose, jacket, { tight: true });
+    expect(layered(loose, jacket).press).toBeNull();
+    press.forEach((v, i) => { const y = height(loose.position, i); if (y < 0.8) expect(v).toBeLessThan(1e-6); if (y > 1 && y < 1.15) { expect(v).toBeGreaterThan(0.034); expect(v).toBeLessThan(0.0375); expect(hidden[i]).toBeGreaterThan(0); } });
+    // Un haut qui tient déjà dessous n'est pas serré davantage.
+    layered(inner, outer, { tight: true }).press.forEach((v, i) => { if (height(inner.position, i) < 1) expect(v).toBeLessThan(0.002); });
+  });
+  it('une veste ne s’accroche pas à la manche de chemise qui la frôle, tournée dans l’autre sens', () => {
+    const jacket = tube({ radius: 0.15, low: 0.9, high: 1.3 }), arm = tube({ radius: 0.05, low: 0.8, high: 1.25 }), sleeve = { ...arm, position: arm.position.map((v, k) => (k % 3 ? v : v + 0.23)) };
+    expect(layered(sleeve, jacket, { tight: true }).bind.every((j) => j === -1)).toBe(true);
+    // Le haut ample qu'elle recouvre, lui, la porte toujours.
+    const { bind, press, give } = layered(tube({ radius: 0.18, low: 0.7, high: 1.35 }), jacket, { tight: true });
+    expect(bind.every((j) => j >= 0)).toBe(true); give.forEach((v, i) => expect(v).toBeLessThanOrEqual(press[i]));
+  });
+  it('un pli resté en relief près de l’ouverture s’aligne sur ses voisins plaqués', () => {
+    const loose = tube({ radius: 0.17, low: 0.7, high: 1.2 }), jacket = tube({ radius: 0.15, low: 0.9, high: 1.3 }), { press, hidden } = layered(loose, jacket, { tight: true }), row = (i) => i - (i % 40);
+    for (let i = 0; i < press.length; i++) if (hidden[i] > 0 && hidden[i] < 0.02) { const mates = Array.from({ length: 40 }, (_, k) => press[row(i) + k]); expect(Math.max(...mates) - press[i]).toBeLessThan(0.012); }
   });
   it('un tissu couvert recule vers le corps, mais sans entrer dans la poitrine', () => {
     expect(sinkAt(-0.12, 1)).toBe(0); expect(sinkAt(0, 1)).toBe(0);
@@ -153,6 +171,24 @@ describe('enjambée', () => {
     expect(Math.max(...low.map((i) => inside(after[i])))).toBeLessThan(0.004);
     // Chaque point s'éloigne dans sa propre direction : deux voisins le restent.
     for (const i of low) expect(Math.abs(after[i][0] * before[i][2] - after[i][2] * before[i][0])).toBeLessThan(1e-3);
+  });
+  it('un manteau fait aussi le tour d’un short, puis pend droit au-dessous', () => {
+    const short = tube({ radius: 0.17, low: 0.62, high: 1.0 }), bound = { position: Float32Array.from(short.position, (v, k) => (k % 3 === 2 ? v + 0.09 : v)), skinIndex: new Uint8Array(short.position.length / 3 * 4), skinWeight: Uint8Array.from({ length: short.position.length / 3 * 4 }, (_, k) => (k % 4 ? 0 : 255)) };
+    const under = sampled(bound, skirt.position), goal = skirt.position.slice(), long = createStride(skirt.position, bodies, trunk);
+    expect(under.hangs).toBe(true); expect(under.pos.length).toBeLessThan(bound.position.length); expect(Math.max(...under.skinWeight)).toBe(1); expect(under.pos).not.toBe(under.rest);
+    long.clear(goal, rest, bodies, under);
+    const front = (y) => Math.max(...all(goal).filter((p) => Math.abs(p[1] - y) < 0.011).map((p) => p[2]));
+    expect(front(0.72)).toBeGreaterThan(0.255); expect(front(0.4)).toBeGreaterThan(0.2); expect(Math.abs(front(0.5) - front(0.4))).toBeLessThan(0.02);
+    expect(sampled({ ...bound, position: tube({ radius: 0.17, low: 0.1, high: 0.48 }).position }, skirt.position).hangs).toBe(false);
+  });
+  it('la jambe avancée compte encore là où l’ourlet du short se relève sur elle', () => {
+    // Ourlet à 62 cm derrière, à 74 cm devant ; la cuisse gauche part en avant.
+    const short = tube({ radius: 0.17, low: 0.62, high: 1.0 }), pos = Float32Array.from(short.position, (v, k) => (k % 3 === 1 && short.position[k + 1] > 0 ? Math.max(v, 0.74) : v));
+    const ahead = bodies.map((c) => (c.group & HITS.cuisses && c.ax > 0 ? { ...c, az: c.az + 0.16 } : c)), goal = skirt.position.slice();
+    createStride(skirt.position, bodies, trunk).clear(goal, rest, ahead, { pos, hangs: true });
+    const front = Math.max(...all(goal).filter((p) => Math.abs(p[1] - 0.66) < 0.011).map((p) => p[2]));
+    const knee = Math.max(...ahead.filter((c) => c.group & HITS.cuisses).map((c) => { const t = Math.min(1, Math.max(0, (0.66 - c.ay) / (c.by || -1e-6))); return Math.abs(c.ay + c.by * t - 0.66) < 0.02 ? c.az + c.bz * t + c.ra + (c.rb - c.ra) * t : 0; }));
+    expect(knee).toBeGreaterThan(0.21); expect(front).toBeGreaterThan(knee - 0.01);
   });
   it('dit de combien un point peut revenir, et laisse les manches tranquilles', () => {
     const goal = skirt.position.slice(); coat.clear(goal, rest, bodies, trousers);

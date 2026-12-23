@@ -27,9 +27,11 @@ from corps import BAND, Pelvis, Ring, WAIST
 from couture import assembled, cloth, collider, fallen, meshed, settled
 from escarpin import court
 from fiches import BAS, COUPES, HAUTS, ROBE, TOILES
-from fiches_vestiaire import BUSTIER, HAUTS_PLUS, JUPES, PANTALONS, VESTES
+from etoffes import swatch
+from fiches_vestiaire import BUSTIER, HAUTS_PLUS, JUPES, MAINS, MAINS_PROPRES, PANTALONS, VESTES
 from fichier import mesh, read, write
 from objets import shaded, wrapped
+from passementerie import trimming
 from souliers import MIDDLE, shoe
 from tissus import weave
 
@@ -240,17 +242,18 @@ def make_flared(name, joints, body):
     return part
 
 
-def make_bottom(name, joints, body):
+def make_bottom(name, joints, body, stuff=None):
     sheet = BAS.get(name) or PANTALONS[name]
+    sheet = dict(sheet, tissu=dict(stuff, soi=True)) if stuff else sheet
     a = assembled(bas.cut(sheet, body[0]), bas.seams())
     rest, held = bas.pressed(a['flat'], a['spans'], sheet['pli']), bas.held(a['flat'])
     points, weld = dressed(name, a, a['hung'], rest, sheet['tissu'], FRAMES['bas'], bas.creased(sheet, a['flat']), pins=held, stiff=bas.stiffened(sheet, a['flat'], a['spans'], a['marks']), light=12)
     return packed(a, points, weld)
 
 
-def make_skirt(name, joints, body):
+def make_skirt(name, joints, body, stuff=None):
     """Une jupe : ses panneaux ou ses volants, tenus par la ceinture. Une traîne se pose sur le sol."""
-    sheet = JUPES[name]
+    sheet = dict(JUPES[name], **(dict(tissu=stuff) if stuff else {}))
     a = jupes.sewn(sheet, body[0])
     if a['hung'][:, 1].min() < .12:
         collider('sol', *jupes.ground(), .001, 2)
@@ -258,6 +261,37 @@ def make_skirt(name, joints, body):
     whole, kept, rank = jupes.closed(a)
     points, weld = dressed(name, whole, a['hung'][kept], a['rest'][kept], sheet['tissu'], FRAMES['jupe'], pins=held[kept], stiff=stiff[kept], rounds=6)
     return packed(a, points, weld[rank])
+
+
+def make_hand(name, joints, known, body):
+    """
+    Le tombé d'une pièce dans une autre main (`godets-fluide`) : mêmes patrons, même maillage, autre tissu. On ne garde que l'écart avec la première.
+    """
+    kind, hand = name.rsplit('-', 1)
+    stuff = MAINS_PROPRES.get(name, MAINS[hand])
+    if kind == 'robe':
+        base, form = sewn_before(known, 'hauts/robe', 'Une main se mesure sur la robe'), robe.Dress(ROBE, body[0])
+        a = robe.assembled(form, meshed)
+        whole, kept, _ = robe.closed(a)
+        held, first, out = robe.held(a)[kept], base['position'].reshape(-1, 3), {}
+        for cut, turn in ROBE['jupe'].items():
+            start, rest = robe.reopened(form, a, turn)
+            worn, _ = dressed(f'{name} {cut}', whole, start[kept], rest[kept], dict(stuff), FRAMES['robe'], pins=held, stiff=held, rounds=10)
+            out[f'{cut}-libre'] = shifted(matched(worn, first), first)
+        return out
+    family = 'jupes' if kind in JUPES else 'pantalons'
+    base = sewn_before(known, f'{family}/{kind}', 'Une main se mesure sur la pièce')
+    made = (make_skirt if family == 'jupes' else make_bottom)(kind, joints, body, stuff)
+    if not np.array_equal(made['simIndex'], base['simIndex']):
+        raise RuntimeError(f'{name} : le maillage a changé, recoudre {family}/{kind} avant.')
+    first = base['position'].reshape(-1, 3)
+    return {'droite-libre': shifted(matched(made['position'].reshape(-1, 3), first), first)}
+
+
+def matched(points, first):
+    if len(points) != len(first):
+        raise RuntimeError(f'{len(points)} points au lieu de {len(first)} : le maillage a changé.')
+    return points
 
 
 def make_shoe(name, body):
@@ -290,6 +324,14 @@ def make(address, joints, known, body):
     family, name = address.split('/')
     if family == 'tissus':
         return weave(name)
+    if family == 'etoffes':
+        return swatch(name)
+    if family == 'passementerie':
+        return trimming(name)
+    if family == 'mains':
+        if name.startswith('large'):
+            shod(sewn_before(known, 'souliers/derby', 'Le pantalon tombe sur la chaussure'))
+        return make_hand(name, joints, known, body)
     if family == 'souliers':
         return make_shoe(name, body)
     if family == 'toiles':
@@ -320,8 +362,9 @@ def main(order):
     started, address, skin = time.time(), order['piece'], read(order['corps'])
     family, name = address.split('/')
     body = mesh(skin['figure'])
-    collider('corps', *body)
-    collider('mains', *mesh(skin['hands']))
+    if family != 'passementerie':  # un nœud ou un volant se coud à part, loin du mannequin
+        collider('corps', *body)
+        collider('mains', *mesh(skin['hands']))
     part = make(address, order['os'], read(order['connu']) if order.get('connu') else {}, body)
     write(order['sortie'], {family: {name: part}})
     print(f'cousu {address} : {time.time() - started:.0f} s', flush=True)

@@ -4,6 +4,8 @@ import { PASSAGES } from '../src/collection.js';
 import { describe } from '../src/export/fiche.js';
 import { MODELS } from '../src/garment/models.js';
 import { resolveDesign } from '../src/garment/design.js';
+import { flowed } from '../src/export/colonne.js';
+import { measured, noted } from '../src/garment/retouches.js';
 import { TENUES } from '../scripts/tenues.mjs';
 
 const sheet = (patch) => describe(resolveDesign({ ...PASSAGES[0].design, port: 'libre', bottom: undefined, veste: undefined, tissu: 'uni', toile: 'uni', drap: 'uni', ...patch }));
@@ -43,6 +45,25 @@ suite('Fiche designer', () => {
     const { details } = sheet({ type: 'maillot', nom: 'ANGE', numero: '10', bottom: 'plissee' }), named = details.filter((s) => s.startsWith('Flocage'));
     expect(named).toHaveLength(1); expect(named[0]).toMatch(/ANGE {2}\/ {2}10 {2}· {2}#[0-9A-F]{6}$/);
     expect(sheet({ type: 'maillot', nom: '', numero: '' }).details).toContain('Sans flocage nominatif');
+  });
+  it('ce qu’on a fait à l’établi se lit pièce par pièce, mesures puis finitions', () => {
+    const { bench, details } = sheet({ type: 'chemise', bottom: 'godets', retouches: { haut: { long: -0.045, taille: -0.4 }, bas: { long: 0.1 } }, garnitures: { haut: { boutons: 'corne', piqures: 'accent' }, bas: { ourlet: 'volant' } } });
+    expect(bench).toEqual([{ name: 'Chemise', notes: ['Longueur -4,5 cm, taille cintrée 40 %', 'Boutons de corne, surpiqûres d’accent'] }, { name: 'Jupe à godets', notes: ['Longueur +10 cm', 'Volant à l’ourlet'] }].map((b) => ({ ...b, notes: b.notes.map((s) => expect.stringMatching(new RegExp(`^${s.replace(/[-+]/g, '[-+−]').replace(/ /g, '\\s').replace(/\./g, '\\.')}$`))) })));
+    expect(details.join()).not.toMatch(/Boutons dorés|surpiqûres/); expect(sheet({ type: 'tee' }).bench).toEqual([]);
+  });
+  it('la robe dit où est sa fermeture, et sa vraie longueur', () => {
+    expect(sheet({ type: 'robe' }).details).toEqual(expect.arrayContaining(['Corsage baleiné, fermeture au dos', 'Jupe d’un seul tenant, longueur genou']));
+    const changed = sheet({ type: 'robe', retouches: { haut: { long: 0.2 } }, garnitures: { haut: { fermeture: 'devant' } } }).details; expect(changed).toEqual(expect.arrayContaining(['Corsage baleiné, fermeture devant', 'Jupe d’un seul tenant']));
+  });
+  it('une mesure se dit avec son signe et son unité', () => {
+    expect(measured('long', 0)).toBe('d’origine'); expect(measured('long', 0.12)).toMatch(/^\+12\scm$/); expect(measured('taille', 0)).toBe('droite'); expect(measured('taille', 0.5)).toMatch(/^ample 50\s%$/); expect(measured('ample', -0.2)).toMatch(/^[-−]20\s%$/);
+    expect(noted({ taille: 0, long: 0.02 }).map((s) => s.replace(/\s/g, ' '))).toEqual(['Longueur +2 cm', 'Taille droite']); expect(noted({})).toEqual([]);
+  });
+  it('un texte long passe à la ligne, puis se resserre jusqu’à tenir', () => {
+    const widthOf = (s, size) => s.length * size * 0.5, room = { width: 400, height: 246 }, short = flowed(widthOf, [{ text: 'Uni', weight: 650 }, { text: 'Porté sorti' }], room), long = flowed(widthOf, Array.from({ length: 4 }, () => ({ text: 'Volant à l’ourlet, perles aux poignets, boutons de corne' })), room);
+    expect(short.size).toBe(35); expect(short.lines.map((l) => l.text)).toEqual(['Uni', 'Porté sorti']); expect(short.lines[0]).toMatchObject({ weight: 650, y: 0 });
+    expect(long.size).toBeLessThan(35); expect(long.lines.at(-1).y).toBeLessThanOrEqual(room.height); long.lines.forEach(({ text }) => expect(widthOf(text, long.size)).toBeLessThanOrEqual(room.width)); expect(long.lines.map((l) => l.text).join(' ')).toBe(Array(4).fill('Volant à l’ourlet, perles aux poignets, boutons de corne').join(' '));
+    expect(flowed(widthOf, [], room).lines).toEqual([]); expect(flowed(widthOf, [{ text: 'M'.repeat(80) }], room)).toMatchObject({ size: 35, lines: [{ y: 0 }] });
   });
   it.each(Object.entries(TENUES))('%s : le titre tient, la construction reste lisible', (_, patch) => {
     const { title, palette, details } = sheet(patch);

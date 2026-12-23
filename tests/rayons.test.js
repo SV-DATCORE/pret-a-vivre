@@ -124,6 +124,14 @@ describe('état et mémoire', () => {
     expect(actions.refuse(asked, 'bottom', 'combinaison', 'shorts').design).toMatchObject({ bottom: 'shorts', port: 'libre' });
     expect(actions.refuse(asked, 'bottom', 'combinaison', 'crayon').design).toMatchObject({ bottom: 'crayon', port: 'rentre' });
   });
+  it('une combinaison ou un bustier absents rendent le haut rentré ou sorti comme il était', () => {
+    const tucked = actions.setDesign(INITIAL, { type: 'chemise', port: 'rentre', bottom: 'crayon' }), loose = actions.setDesign(tucked, { port: 'libre' });
+    const bustier = actions.setDesign(tucked, { type: 'bustier' }); expect(bustier.design.port).toBe('libre');
+    expect(actions.refuse(bustier, 'type', 'bustier', 'chemise', 'rentre').design).toMatchObject({ type: 'chemise', port: 'rentre' });
+    expect(actions.refuse(actions.setDesign(loose, { bottom: 'combinaison' }), 'bottom', 'combinaison', 'crayon', 'libre').design).toMatchObject({ bottom: 'crayon', port: 'libre' });
+    // Le porté choisi pendant qu'une autre pièce se chargeait reste au visiteur.
+    expect(actions.refuse(actions.setDesign(actions.setDesign(loose, { bottom: 'godets' }), { port: 'rentre' }), 'bottom', 'godets', 'crayon', 'libre').design).toMatchObject({ bottom: 'crayon', port: 'rentre' });
+  });
   it('« Annuler » oublie une pièce qui n’a pas pu être chargée, et rend la bonne couleur à choisir', () => {
     let clock = 0;
     const store = createStore({ ...INITIAL }), history = createHistory({ store, now: () => (clock += 1000) });
@@ -134,6 +142,13 @@ describe('état et mémoire', () => {
     store.dispatch('setDesign', { veste: 'manteau' }); store.dispatch('set', { part: 'surtout' });
     history.undo(); expect(store.get().design.veste).toBeUndefined(); expect(store.get().part).toBe('corps');
     history.redo(); expect(store.get().design.veste).toBe('manteau');
+  });
+  it('« Annuler » oublie aussi une étoffe qui n’a pas pu être chargée : aucun pas ne reste sans effet', () => {
+    let clock = 0; const store = createStore({ ...INITIAL }), history = createHistory({ store, now: () => (clock += 1000) });
+    for (const [slot, id] of [['tissu', 'denim'], ['toile', 'tweed'], ['drap', 'cuir']]) {
+      const before = store.get().design[slot]; store.dispatch('setDesign', { [slot]: id }); expect(history.canUndo).toBe(true);
+      store.dispatch('refuse', slot, id, before); expect(store.get().design[slot]).toBe(before); expect(history.canUndo).toBe(false);
+    }
   });
   it('un haut qui ne se rentre pas reste sorti, même si un lien dit le contraire', () => {
     const read = (type) => cleanCreation({ design: { ...worn.design, type, port: 'rentre' }, logo: INITIAL.logo }).design.port;

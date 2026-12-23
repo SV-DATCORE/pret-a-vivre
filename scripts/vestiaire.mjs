@@ -17,10 +17,11 @@ if (silhouette !== 'elancee') { await page.evaluate((id) => window.store.dispatc
 for (const name of names) {
   const said = await page.evaluate(async ([patch, pose]) => {
     const { studio, store } = window, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    store.dispatch('setDesign', { port: 'libre', bottom: undefined, toile: 'uni', tissu: 'uni', drap: 'uni', veste: undefined, ...patch });
+    store.dispatch('setDesign', { port: 'libre', bottom: undefined, toile: 'uni', tissu: 'uni', drap: 'uni', veste: undefined, retouches: undefined, garnitures: undefined, ...patch });
     await Promise.all([studio.tops.open(patch.type), studio.drapes.open(patch.bottom), studio.vestes.open(patch.veste)]);
+    for (let k = 0; k < 200 && studio.fetching; k++) await wait(50); // les étoffes arrivent à la demande
     await wait(50);
-    studio.wardrobe.settle(); studio.show.direct(pose);
+    studio.wardrobe.settle(); studio.show.direct(pose); studio.show.update(0, false); studio.mannequin.root.updateMatrixWorld(true); studio.wardrobe.reset();
     let cost = 0, top = 0;
     const N = pose === 'poser' ? 60 : 130;
     for (let i = 0; i < N; i++) { studio.show.update(1 / 60, false); studio.mannequin.root.updateMatrixWorld(true); const t = performance.now(); studio.wardrobe.step(1 / 60, studio.stage.floor); cost += performance.now() - t; }

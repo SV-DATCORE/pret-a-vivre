@@ -1,14 +1,16 @@
-// Étape Tenue, placement, couleurs, coupe, matières et flocage.
-import { pieceAt, resolvePlacements, toneOf } from '../../garment/design.js';
+// Étape Tenue, placement, couleurs, coupe et flocage.
+import { couponAt, pieceAt, resolveDesign, resolvePlacements } from '../../garment/design.js';
 import { isDraped, JUPES, PANTALONS, SOUPLES } from '../../garment/souples.js';
 import { bottomsOf, isImported, isWhole, jackets, layoutOf, MODELS, partsOf, PORTS, recuts, tucks, vesteOf, VESTES } from '../../garment/models.js';
-import { FITS, TRIMS, WEAVES, weavesOf } from '../../garment/tailoring.js';
+import { FITS, TRIMS } from '../../garment/tailoring.js';
 import { button, choices, h, svg } from '../dom.js';
 import { createCompare } from '../../dessin/comparer.js';
+import { createBench } from './etabli.js';
 import { createPlacement } from './placement.js';
+import { createCloths } from './tissus.js';
 
 const TYPES = Object.entries(MODELS).map(([id, { label }]) => ({ id, label }));
-const TABS = [{ id: 'couleurs', label: 'Couleurs' }, { id: 'style', label: 'Style' }, { id: 'logo', label: 'Griffe' }, { id: 'flocage', label: 'Flocage' }];
+const TABS = [{ id: 'couleurs', label: 'Couleurs' }, { id: 'style', label: 'Style' }, { id: 'tissus', label: 'Tissus' }, { id: 'etabli', label: 'Établi' }, { id: 'logo', label: 'Griffe' }, { id: 'flocage', label: 'Flocage' }];
 const PARTS = { corps: 'Corps', second: 'Second', manches: 'Manches', bas: 'Bas', surtout: 'Veste' };
 const MOTIFS = { uni: 'Uni', rayures: 'Rayures', bandes: 'Marinière', torse: 'Bande', echarpe: 'Écharpe', moitie: 'Moitié', carreaux: 'Carreaux', losanges: 'Losanges' };
 const TOP = 'M14 6 4 13l4 9 5-2v23h22V20l5 2 4-9-10-7c-3 4-17 4-20 0Z', DRESS = 'M16 5c3 0 5 1 8 3 3-2 5-3 8-3l-2 14 11 23c-9 4-25 4-34 0l11-23Z';
@@ -36,9 +38,10 @@ function createColors({ store, spoolPicker }) {
   });
   const asked = () => { const { part: current, design } = store.get(), parts = partsOf(design.type, design); return parts.includes(current) ? current : parts[0]; };
   const spools = spoolPicker({ legend: 'Fil', onPick: (id) => store.dispatch('setColor', asked(), id) });
+  const own = h('p', { class: 'aide', hidden: true }, 'Coupé dans votre tissu. Choisissez un fil pour revenir à une couleur unie.');
   const motif = choices({ legend: 'Motif', kind: 'motifs', options: Object.entries(MOTIFS).map(([id, label]) => ({ id, content: h('span', { class: 'motif' }, motifIcon(id), label) })), onChange: (id) => store.dispatch('setDesign', { motif: id }) });
   return {
-    spools, root: h('div', { class: 'volet' }, part.root, spools.root, motif.root),
+    spools, root: h('div', { class: 'volet' }, part.root, own, spools.root, motif.root),
     update({ design }) {
       const current = asked(), parts = partsOf(design.type, design);
       // Une robe n'a ni manches ni bas à colorer ; une tenue importée porte le motif de son dessin.
@@ -46,7 +49,8 @@ function createColors({ store, spoolPicker }) {
       motif.root.hidden = isImported(design.type);
       const outline = isWhole(design.type) ? DRESS : TOP;
       if (outline !== drawn) { drawn = outline; motif.root.querySelectorAll('.coupe').forEach((path) => path.setAttribute('d', outline)); }
-      part.set(current); spools.set(design[current]); motif.set(design.motif);
+      const covered = Boolean(couponAt(design, current)); own.hidden = !covered;
+      part.set(current); spools.set(covered ? null : design[current]); motif.set(design.motif);
     },
   };
 }
@@ -59,42 +63,35 @@ function createStyle({ store, studio, download }) {
   const labels = (list) => Object.fromEntries(Object.entries(list).map(([id, { label }]) => [id, label]));
   const bottom = group('Pantalon', 'bottom', { trousers: 'Droit', ...labels(PANTALONS), shorts: 'Short' });
   const skirt = group('Jupe', 'bottom', labels(JUPES)), cut = h('p', { class: 'aide' });
-  const cloth = group('Matière du bas', 'toile', labels(WEAVES.jupe));
   const veste = choices({ legend: 'Par-dessus', kind: 'coupes', options: [{ id: 'sans', label: 'Rien' }, ...Object.entries(VESTES).map(([id, { label }]) => ({ id, label }))],
     onChange: (id) => store.dispatch('setDesign', { veste: id === 'sans' ? undefined : id }) }), line = h('p', { class: 'aide' });
-  const drap = group('Matière de la veste', 'drap', labels(WEAVES.veste));
   const fit = group('Coupe', 'coupe', FITS), trim = group('Finitions', 'galon', TRIMS);
-  const weave = group('Matière du haut', 'tissu', { uni: '', mat: '', brillant: '' });
   const pocket = choices({ legend: 'Poche', kind: 'puces', hideLegend: true, multiple: true, options: [{ id: 'poche', label: 'Poche poitrine' }],
     onChange: (_, poche) => store.dispatch('setDesign', { poche }) });
   const views = h('div', { class: 'angles', role: 'group', 'aria-label': 'Cadrage' },
     Object.entries({ coupe: 'Face', dos: 'Dos', col: 'Détail', tenue: 'En pied' })
       .map(([id, name]) => button(name, () => studio.rig.to(id), 'discret')));
   return {
-    root: h('div', { class: 'volet' }, views, bottom.root, skirt.root, cut, cloth.root, veste.root, line, drap.root, fit.root, weave.root, trim.root, pocket.root,
+    root: h('div', { class: 'volet' }, views, bottom.root, skirt.root, cut, veste.root, line, fit.root, trim.root, pocket.root,
       button('Télécharger la fiche designer', () => download({ format: 'fiche' }), 'clair')),
     update({ design }) {
       const shirt = design.type === 'chemise';
       fit.root.hidden = !recuts(design.type); trim.root.hidden = isImported(design.type);
       const worn = bottomsOf(design), draped = isDraped(worn);
       bottom.root.hidden = skirt.root.hidden = isWhole(design.type);
-      cut.hidden = !draped; cloth.root.hidden = !draped || worn === 'combinaison';
+      cut.hidden = !draped;
       // Un haut ne se rentre pas dans un short ; une combinaison demande un haut qui se rentre.
       const show = (id, on) => { bottom.items.find((i) => i.id === id).label.hidden = !on; };
       show('shorts', design.port !== 'rentre'); show('combinaison', tucks(design.type));
       bottom.set(worn); skirt.set(worn);
-      if (draped) { cut.textContent = SOUPLES[worn].detail; cloth.set(design.toile ?? 'uni'); }
+      if (draped) cut.textContent = SOUPLES[worn].detail;
       const over = vesteOf(design);
-      veste.root.hidden = !jackets(design.type); line.hidden = drap.root.hidden = !over;
+      veste.root.hidden = !jackets(design.type); line.hidden = !over;
       // Un manteau ne tombe pas par-dessus une jupe ample.
       veste.items.find((i) => i.id === 'manteau').label.hidden = Boolean(SOUPLES[worn]?.wide);
       veste.set(over ?? 'sans');
-      if (over) { line.textContent = VESTES[over].detail; drap.set(design.drap ?? 'uni'); }
-      fit.set(design.coupe); trim.set(design.galon); weave.set(design.tissu);
-      for (const item of weave.items) {
-        const title = weavesOf(design.type)[item.id].label;
-        if (item.label.lastChild.textContent !== title) item.label.lastChild.textContent = title;
-      }
+      if (over) line.textContent = VESTES[over].detail;
+      fit.set(design.coupe); trim.set(design.galon);
       pocket.root.hidden = !shirt;
       pocket.set(design.poche ? ['poche'] : []);
     },
@@ -157,10 +154,10 @@ export function createOutfitPanel(context) {
   });
   const tabs = choices({ legend: 'Réglages de la tenue', hideLegend: true, kind: 'onglets', options: TABS, onChange: (id) => open(id) });
   const placement = createPlacement(context), colors = createColors(context), lettering = createLettering(context);
-  const views = { logo: placement, couleurs: colors, style: createStyle(context), flocage: lettering };
+  const views = { logo: placement, couleurs: colors, style: createStyle(context), tissus: createCloths(context), etabli: createBench(context), flocage: lettering };
   const shotOf = (tab) => {
     const { design, placements, logoId } = store.get(), spot = resolvePlacements(design, placements).find((p) => p.id === logoId);
-    return { style: 'coupe', couleurs: 'tenue', flocage: 'dos', logo: spot ? pieceAt(spot.at, layoutOf(design.type)).shot : 'tenue' }[tab];
+    return { style: 'coupe', couleurs: 'tenue', tissus: 'tenue', etabli: 'tenue', flocage: 'dos', logo: spot ? pieceAt(spot.at, layoutOf(design.type)).shot : 'tenue' }[tab];
   };
   function open(tab) { placement.arm(false); store.dispatch('set', { tab }); studio.rig.to(shotOf(tab), { speed: 2.4 }); }
   const root = h('div', { class: 'panneau' }, h('div', { class: 'titre-modele' }, h('h2', { tabindex: '-1' }, 'La tenue'), port.root, type.root, detail), drawing.root, tabs.root, Object.values(views).map((v) => v.root),
@@ -172,8 +169,8 @@ export function createOutfitPanel(context) {
       type.set(design.type); port.set(design.port); port.root.hidden = !tucks(design.type); drawing.update(design, state.step, before); tabs.set(tab);
       detail.textContent = MODELS[design.type].detail + (design.port === 'rentre' ? ' · Ceinture 32 mm' : '');
       tabs.items.find((i) => i.id === 'flocage').label.hidden = design.type !== 'maillot';
-      Object.keys(PARTS).forEach((k) => root.style.setProperty(`--${k}`, toneOf(design, k)));
-      Object.entries(views).forEach(([id, view]) => { view.root.hidden = id !== tab; view.update(state); });
+      const tones = resolveDesign(design); Object.keys(PARTS).forEach((k) => root.style.setProperty(`--${k}`, tones[k]));
+      Object.entries(views).forEach(([id, view]) => { view.root.hidden = id !== tab; view.update(state, before); });
       if (before && state.step !== before.step) placement.arm(false);
     },
   };

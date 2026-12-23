@@ -8,6 +8,7 @@ import './vestiaire.css';
 
 const LONG = 1800;
 const SAID = { envoye: 'Le lien est parti. Le voici si vous voulez l’envoyer ailleurs.', copie: 'Lien copié : collez-le dans un message.', montre: 'Copiez ce lien et envoyez-le.' };
+const PLAIN = ' Votre tissu reste sur votre appareil : la personne qui ouvre le lien en voit la teinte, pas le motif.';
 const KEEPS = 'L’atelier retient votre création en cours sur cet appareil. ', FORGETS = 'Ce navigateur ne retient pas votre création : partagez un lien pour la retrouver. ', NO_SERVER = 'Le lien contient la tenue : rien n’est envoyé à un serveur.';
 const day = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
 
@@ -18,8 +19,8 @@ const busy = (notify, work) => async ({ currentTarget: node }) => {
   try { await work(node); } catch (e) { notify(e.message); } finally { node.removeAttribute('aria-disabled'); }
 };
 
-/** Bouton de partage et lien obtenu. @param {{ make: () => Promise<string>, send: (url: string) => Promise<string>, notify: (message: string) => void }} options `send` rend ce qui a marché */
-export function createShare({ make, send, notify }) {
+/** Bouton de partage et lien obtenu. @param {{ make: () => Promise<string>, send: (url: string) => Promise<string>, notify: (message: string) => void, clothed?: () => boolean }} options `send` rend ce qui a marché ; `clothed` : la création est-elle coupée dans un tissu photographié ? */
+export function createShare({ make, send, notify, clothed = () => false }) {
   const field = h('input', { type: 'text', readonly: true, 'aria-label': 'Lien de la création', spellcheck: 'false', onFocus: () => field.select() });
   const said = h('p', { class: 'aide', role: 'status' }), result = h('div', { class: 'lien-obtenu', hidden: true }, field);
   let turn = 0;
@@ -27,7 +28,7 @@ export function createShare({ make, send, notify }) {
   const start = button('Partager un lien', busy(notify, async () => {
     const mine = ++turn, url = await make();
     if (mine !== turn) return;
-    const tell = (how) => { if (mine === turn) said.textContent = `${SAID[how]}${url.length > LONG ? ' Il est long, car il contient votre logo : préférez un e-mail ou une messagerie au SMS.' : ''}`; };
+    const tell = (how) => { if (mine === turn) said.textContent = `${SAID[how]}${url.length > LONG ? ' Il est long, car il contient votre logo : préférez un e-mail ou une messagerie au SMS.' : ''}${clothed() ? PLAIN : ''}`; };
     // Le lien se montre avant l'envoi : la feuille de partage peut rester ouverte aussi longtemps qu'on veut.
     field.value = url; result.hidden = false; tell('montre');
     send(url).then(tell);
@@ -36,7 +37,7 @@ export function createShare({ make, send, notify }) {
 }
 
 export function createKeepBlock({ vestiaire, share, notify, go }) {
-  const sharing = createShare({ make: () => share.address(), send: share.send, notify });
+  const sharing = createShare({ make: () => share.address(), send: share.send, notify, clothed: () => vestiaire.clothed() });
   const keep = button('Garder', busy(notify, async () => {
     const { name, already } = await vestiaire.keep();
     notify(already ? `« ${name} » est déjà dans votre vestiaire.` : `« ${name} » est dans votre vestiaire, à l’étape Collection.`);
@@ -63,7 +64,7 @@ export function createVestiairePanel({ vestiaire, share, notify, go }) {
   const photos = new Map(), list = h('ul', { class: 'cintres' }), empty = h('p', { class: 'aide' }, 'Votre vestiaire est vide. Habillez le mannequin, puis gardez la tenue : elle vous attendra ici à la prochaine visite.');
   const name = h('input', { type: 'text', id: 'nom-creation', maxlength: String(LONGEST_NAME), autocomplete: 'off', enterkeyhint: 'done', onChange: () => rename(), onKeydown: (e) => { if (e.key === 'Enter' && TOUCH.matches) name.blur(); } });
   const rename = () => vestiaire.rename(chosen, name.value).catch((e) => notify(e.message)).then(() => { name.value = vestiaire.items.find((i) => i.id === chosen)?.name ?? ''; });
-  const sharing = createShare({ make: () => share.address(chosen), send: share.send, notify });
+  const sharing = createShare({ make: () => share.address(chosen), send: share.send, notify, clothed: () => vestiaire.clothed(chosen) });
   const wear = button('Reprendre cette tenue', busy(notify, async () => { const fate = await vestiaire.open(chosen); go('tenue'); if (fate.stashed || fate.lost) notify(`Tenue reprise. ${wordsFor(fate)}`); }), 'principal');
   const drop = button('Supprimer', busy(notify, async () => { await vestiaire.remove(chosen); undo.focus(); }), 'clair');
   const card = h('div', { class: 'suite fiche-creation', role: 'group', tabindex: '-1', hidden: true }, h('div', { class: 'champ' }, h('label', { for: 'nom-creation' }, 'Nom'), name), wear, h('div', { class: 'duo' }, sharing.start, drop), sharing.said, sharing.result);

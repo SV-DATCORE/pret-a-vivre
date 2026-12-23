@@ -110,13 +110,13 @@ export function createCloth({ position, tris, slack, groups, inner, params, out 
     }
   };
 
-  // Tissus portés dessous : chaque point relié s'appuie sur le sien, du bon côté. `lies` : [{ pos, normal, bind }].
+  // Tissus portés dessous : chaque point relié s'appuie sur le sien, du bon côté. `lies` : [{ pos, normal, bind, press }] ; `press` : ce dont le tissu du dessous s'efface, plaqué par celui-ci.
   let lies = [];
-  const lean = ({ bind, pos: P, normal: N }) => {
+  const lean = ({ bind, pos: P, normal: N, press = null }) => {
     for (let i = 0; i < n; i++) {
       const k = bind[i] * 3;
       if (k < 0 || !invMass[i]) continue;
-      const p = i * 3, short = SPACING - (pos[p] - P[k]) * N[k] - (pos[p + 1] - P[k + 1]) * N[k + 1] - (pos[p + 2] - P[k + 2]) * N[k + 2];
+      const p = i * 3, short = SPACING - (pos[p] - P[k]) * N[k] - (pos[p + 1] - P[k + 1]) * N[k + 1] - (pos[p + 2] - P[k + 2]) * N[k + 2] - (press ? press[bind[i]] : 0);
       if (short > 0) { pos[p] += N[k] * short; pos[p + 1] += N[k + 1] * short; pos[p + 2] += N[k + 2] * short; }
     }
   };
@@ -167,9 +167,11 @@ export function createCloth({ position, tris, slack, groups, inner, params, out 
   return {
     pos, normal, goal, crease, count: n,
     setParams(next) { if (next) Object.assign(cfg, next); },
-    /** Pose ce tissu sur un autre, ou l'en détache (`null`). @param {{ pos: Float32Array, normal: Float32Array, bind: Int32Array }|null} below */
+    /** Pose ce tissu sur un autre, ou l'en détache (`null`). @param {{ pos: Float32Array, normal: Float32Array, bind: Int32Array, press?: Float32Array }[]} below */
     layOn(below) { lies = below; },
     // Replace le tissu d'un coup sur le corps (changement de tenue, saut de caméra).
+    /** Reprend le mouvement du même tissu, coupé autrement : chaque point garde son écart à sa place. @param {{ pos: Float32Array, goal: Float32Array }} before */
+    carry(before) { for (let i = 0; i < pos.length; i++) pos[i] = prev[i] = goal[i] + before.pos[i] - before.goal[i]; from.set(goal); updateNormals(); },
     reset() { pos.set(goal); prev.set(goal); from.set(goal); crease.fill(0); updateNormals(); },
     /** `passes` : petits pas par image ; moins il y en a, plus c'est rapide et souple. */
     step(dt, colliders, ground = null, passes = SUBSTEPS) {

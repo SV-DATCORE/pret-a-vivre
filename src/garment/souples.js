@@ -6,7 +6,7 @@ export const WAIST_TOP = 1.049; // bord supérieur de la ceinture, le même que 
 const FAR = 9;
 
 /**
- * `hem` : hauteur moyenne de l'ourlet ; `bare` : hauteur au-dessous de laquelle le corps reste entier, pour qu'on le voie par l'ouverture ;
+ * `hem` : hauteur moyenne de l'ourlet, `low` : son point le plus bas s'il est en biais ; `bare` : hauteur au-dessous de laquelle le corps reste entier, pour qu'on le voie par l'ouverture ;
  * `follow` : part des jambes dans le mouvement, forte pour une jupe étroite ; `swing` : liberté de l'ourlet, en mètres ;
  * `wide` : trop ample pour qu'un manteau tombe dessus.
  */
@@ -16,7 +16,7 @@ export const JUPES = {
   godets: { label: 'À godets', detail: 'Ajustée aux hanches, neuf panneaux évasés', hem: .48, bare: .84, follow: .18, swing: .18, wide: true },
   etages: { label: 'À étages', detail: 'Un empiècement, trois volants froncés', hem: .19, bare: .84, follow: .16, swing: .22, wide: true },
   sirene: { label: 'Sirène', detail: 'Moulée jusqu’au genou, évasée au sol', hem: .05, bare: .66, follow: .22, swing: .14 },
-  asymetrique: { label: 'Asymétrique', detail: 'Ourlet en biais, mousseline', hem: .45, bare: .84, follow: .18, swing: .20, wide: true },
+  asymetrique: { label: 'Asymétrique', detail: 'Ourlet en biais, mousseline', hem: .45, low: .24, bare: .84, follow: .18, swing: .20, wide: true },
   traine: { label: 'À traîne', detail: 'Longue, posée au sol derrière', hem: .02, bare: .84, follow: .14, swing: .30, floor: true, wide: true },
 };
 /** Pantalons souples. `legs` : une jambe de tissu par jambe ; `file` : fichier partagé avec un autre bas. */

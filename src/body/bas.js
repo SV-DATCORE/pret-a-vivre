@@ -16,7 +16,7 @@ const TWILL = `
   normal = normalize(tbn * mapN);
 ${RELIEF}`;
 
-/** @param {{ uTuck: object, uReveal: object }} uniforms ce que le haut cache du bas, partagé avec le corps */
+/** @param {{ uTuck: object, uCrop: object, uReveal: object }} uniforms ce que le haut cache du bas, partagé avec le corps ; rien s'il est court */
 export function createCloth(uniforms) {
   const cloth = new MeshPhysicalMaterial({
     color: '#1b2a4a', side: DoubleSide, roughness: 0.87, specularIntensity: 0.24, sheen: 0.40, sheenRoughness: 0.62,
@@ -25,9 +25,9 @@ export function createCloth(uniforms) {
   const trousersOn = { value: 1 };
   // Sous le haut, le bas s'efface vers l'intérieur : il ne doit jamais percer le tissu simulé. Tant que le haut n'est pas tissé, il reste entier.
   cloth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTuck: uniforms.uTuck, uReveal: uniforms.uReveal, uTrousers: trousersOn });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uTuck; uniform float uReveal; attribute vec3 trace, rest; varying float vOver, vLeft; varying vec3 vTrace;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrace = trace; vLeft = rest.x; vOver = mix(-1.0, rest.y - uTuck.x - uTuck.y * min(1.0, rest.x * rest.x * 25.0), smoothstep(-0.01, 0.03, uReveal - rest.y)); transformed -= objectNormal * smoothstep(-0.004, 0.034, vOver) * 0.034;')
+    Object.assign(shader.uniforms, { uTuck: uniforms.uTuck, uCrop: uniforms.uCrop, uReveal: uniforms.uReveal, uTrousers: trousersOn });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uTuck; uniform float uReveal, uCrop; attribute vec3 trace, rest; varying float vOver, vLeft; varying vec3 vTrace;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrace = trace; vLeft = rest.x; vOver = mix(-1.0, rest.y - uCrop - uTuck.x - uTuck.y * min(1.0, rest.x * rest.x * 25.0), smoothstep(-0.01, 0.03, uReveal - rest.y)); transformed -= objectNormal * smoothstep(-0.004, 0.034, vOver) * 0.034;')
       .replace('#include <project_vertex>', behind('smoothstep(-0.075, -0.035, vOver)'));
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTrousers; varying float vOver, vLeft; varying vec3 vTrace; vec2 gSewn = vec2(0.0);\n${SEWING}`)
       .replace('#include <color_fragment>', `if (vOver > 0.1) discard;

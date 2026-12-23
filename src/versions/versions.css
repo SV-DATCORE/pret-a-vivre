@@ -1,0 +1,22 @@
+/* Comparer deux versions : les photos couvrent la scène, le fil les sépare. */
+.vs { --fil: 50%; --gauche: 20%; --large: 60%; position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.vs[hidden], .vs [hidden] { display: none; }
+.vs-photo { position: absolute; inset: 0; transition: opacity 0.2s; }
+.vs-photo canvas { display: block; width: 100%; height: 100%; }
+.vs-gardee { clip-path: inset(0 calc(100% - var(--fil)) 0 0); }
+.vs-fil { position: absolute; top: 0; bottom: 0; left: var(--fil); width: 2px; margin-left: -1px; background: var(--garance); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7); }
+.vs-nom { position: absolute; top: calc(var(--entete) + 12px); right: calc(100% - var(--fil) + 10px); padding: 3px 9px; background: var(--encre); color: var(--papier); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.vs-nom.droite { right: auto; left: calc(var(--fil) + 10px); }
+/* Pendant qu'on tourne, la scène vivante reprend sa place. */
+.vs.tournee :is(.vs-gardee, .vs-en-cours, .vs-fil, .vs-nom, input) { opacity: 0; visibility: hidden; }
+.vs-attente { position: absolute; left: calc(var(--gauche) + var(--large) / 2); top: calc(var(--entete) + 12px); margin: 0; padding: 6px 12px; transform: translateX(-50%); background: var(--papier); color: var(--encre); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+/* Le curseur ne prend le doigt que sur sa poignée : autour, on tourne la vue. */
+.vs input { position: absolute; left: calc(var(--gauche) - 22px); width: calc(var(--large) + 44px); top: 46%; height: 44px; margin: 0; appearance: none; background: none; pointer-events: none; }
+.vs input::-webkit-slider-runnable-track { height: 44px; background: none; }
+.vs input::-webkit-slider-thumb { appearance: none; width: 44px; height: 44px; border: 2px solid var(--papier); border-radius: 50%; background: var(--garance) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 7-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center / 24px no-repeat; cursor: ew-resize; pointer-events: auto; }
+.vs input::-moz-range-track { height: 44px; background: none; }
+.vs input::-moz-range-thumb { width: 40px; height: 40px; border: 2px solid var(--papier); border-radius: 50%; background: var(--garance); cursor: ew-resize; pointer-events: auto; }
+.version { display: grid; grid-template-columns: 84px 1fr; gap: 14px; align-items: start; }
+.version img { display: block; width: 84px; height: 112px; object-fit: cover; background: var(--trait); }
+.version .actions { display: grid; gap: 8px; justify-items: start; }
+@media (max-width: 899px) { .version { grid-template-columns: 54px 1fr; gap: 10px; } .version img { width: 54px; height: 72px; } }

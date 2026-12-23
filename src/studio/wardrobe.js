@@ -5,7 +5,7 @@ import { easing } from '../core/tween.js';
 import { SUBSTEPS } from '../garment/cloth.js';
 import { resolveDesign, resolvePlacements } from '../garment/design.js';
 import { isDraped } from '../garment/souples.js';
-import { bottomsOf, drapedDesign, vesteDesign, vesteOf } from '../garment/models.js';
+import { bottomsOf, drapedDesign, retouchable, vesteDesign, vesteOf } from '../garment/models.js';
 import { prepareLogo } from '../logo/pipeline.js';
 import { shownVeste } from './rayons.js';
 
@@ -18,6 +18,7 @@ const SETTLE = 14; // images jouées d'avance quand deux tissus viennent d'être
  *   `drapes`, `vestes` : rayons de rayons.js, chargés à la demande ; `onMissing` : appelé quand une pièce ne se charge pas
  */
 export function createWardrobe({ garments, drapes, vestes, onMissing, mannequin, hoop, stage, runway, weaver, baker, timeline, emit, calm, look }) {
+  let port = look().design.port; // le porté de la dernière tenue au complet
   let garment = garments[look().design.type], dressed = false, flying = null, job = 0, ready = Promise.resolve();
   const origin = new Vector3();
   // Le tissage découvre la tenue et couvre le corps en même temps.
@@ -59,15 +60,23 @@ export function createWardrobe({ garments, drapes, vestes, onMissing, mannequin,
     jacket?.setVisible(dressed);
     jacket?.setDesign(vesteDesign({ ...real, veste: over }));
   };
+  /** Pièces portées qu'on peut retoucher, avec leur tissu. Ce que la veste cache se règle au panneau. */
+  const pieces = () => {
+    const { design } = look(), worn = [{ piece: 'haut', garment, design }, ...(lower ? [{ piece: 'bas', garment: lower, design: drapedDesign(design) }] : []), ...(jacket ? [{ piece: 'veste', garment: jacket, design: vesteDesign({ ...design, veste: over }) }] : [])];
+    return worn.filter(({ piece }) => !(jacket && piece === 'haut') && Object.keys(retouchable(design, piece)).length).map((p) => ({ ...p, look: design }));
+  };
   const deepest = (a, b) => (a && b ? a.map((v, i) => Math.max(v, b[i])) : a ?? b);
   /** Pose les pièces l'une sur l'autre, une fois pour chaque façon de les porter. Rentré, le haut passe dans le bas : la ceinture les tient. */
   const layer = () => {
+    // Sous les épingles, les pièces glissent l'une sur l'autre sans se reposer : on s'en occupe quand l'épingle est repiquée.
+    if ([lower, garment, jacket].some((piece) => piece?.drafting)) { layers = ''; [garment, jacket].forEach((piece) => piece?.relay()); return; }
     const loose = Boolean(lower) && dressed && look().design.port !== 'rentre', worn = dressed ? jacket : null;
-    const key = [lower, (loose || worn) && garment, worn].map((piece) => (piece ? `${piece.type} ${piece.fit}` : '')).join('|') + loose;
+    const key = [lower, (loose || worn) && garment, worn].map((piece) => (piece ? `${piece.type} ${piece.fit}` : '')).join('|') + loose + (worn && !lower ? mannequin.legwear?.name : '');
     if (key === layers) return;
     layers = key;
-    const [shirtOnLower] = garment.layOver(...(loose ? [lower] : [])), [shirtUnder = null, lowerUnder = null] = worn?.layOver(garment, ...(lower ? [lower] : [])) ?? [];
-    garment.sinkUnder(shirtUnder); lower?.sinkUnder(deepest(shirtOnLower ?? null, lowerUnder));
+    const [onLower] = garment.layOver(...(loose ? [lower] : [])), [shirt, skirt] = worn?.layOver(garment, ...(lower ? [lower] : [])) ?? [];
+    worn?.wrapOver(lower ? null : mannequin.legwear);
+    garment.sinkUnder(shirt?.hidden ?? null, shirt?.press); lower?.sinkUnder(deepest(onLower?.hidden ?? null, skirt?.hidden ?? null));
     tucked = Boolean(worn) && !loose;
     if (!lower && !worn) return;
     [lower, garment, worn].forEach((piece) => piece?.reset());
@@ -91,6 +100,7 @@ export function createWardrobe({ garments, drapes, vestes, onMissing, mannequin,
     const { design } = look(), real = resolveDesign(design);
     garment.setDesign(real);
     bottom = chooseBottom(real);
+    if (bottom === bottomsOf(real)) port = real.port;
     const worn = { ...real, bottom: bottom ?? real.bottom };
     wearLower(worn);
     mannequin.materials.cloth.color.set(real.bas); mannequin.setSocks(real.second);
@@ -148,12 +158,12 @@ export function createWardrobe({ garments, drapes, vestes, onMissing, mannequin,
   const settle = () => { timeline.cancel('envol'); weaver.stop(cover); };
 
   return {
-    picked, refreshPlacements, refreshDesign, swap, weave, wrap, showLogo, fly, settle,
+    picked, pieces, refreshPlacements, refreshDesign, swap, weave, wrap, showLogo, fly, settle,
     get flying() { return Boolean(flying); },
     step,
     /** Replace d'un coup tous les tissus sur le corps. */
     reset() { lower?.reset(); garment.reset(); jacket?.reset(); },
-    get garment() { return garment; }, get lower() { return lower; }, get jacket() { return jacket; }, get over() { return over; }, get bottom() { return bottom; }, get dressed() { return dressed; },
+    get garment() { return garment; }, get lower() { return lower; }, get jacket() { return jacket; }, get over() { return over; }, get bottom() { return bottom; }, get port() { return port; }, get dressed() { return dressed; },
     async dress() {
       dressed = true;
       swap(); refreshDesign(); refreshPlacements(); cover.setReveal(0);

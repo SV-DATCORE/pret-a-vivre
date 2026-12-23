@@ -2,7 +2,7 @@
 import { partsOf } from '../garment/models.js';
 
 export const KEPT = ['design', 'placements', 'logo', 'mannequin', 'silhouette', 'set'];
-const GAP = 450, LIMIT = 80, PIECES = ['type', 'bottom', 'veste']; // pièces chargées à la demande, qui peuvent manquer
+const GAP = 450, LIMIT = 80, PIECES = ['type', 'bottom', 'veste', 'tissu', 'toile', 'drap']; // pièces et étoffes chargées à la demande, qui peuvent manquer
 
 /** @param {{ store: object, now?: () => number }} options Des changements rapprochés (un curseur qu'on glisse) ne font qu'un seul pas. */
 export function createHistory({ store, now = () => performance.now() }) {
@@ -10,6 +10,8 @@ export function createHistory({ store, now = () => performance.now() }) {
   const listeners = new Set(), tell = () => listeners.forEach((fn) => fn());
   const keep = (state) => Object.fromEntries(KEPT.map((k) => [k, state[k]]));
   const alike = (a, b) => KEPT.every((k) => a[k] === b[k]);
+  // Un refus rend la tenue d'avant dans un nouvel objet : là, c'est le contenu qui compte.
+  const equal = (a, b) => KEPT.every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
   // Un corps qui n'a pas pu être chargé disparaît de tous les pas, et avec lui ceux qui ne changeaient rien d'autre.
   // Une pièce absente, de même : chaque pas qui la portait garde celle de l'écran.
   const forget = (state, before) => {
@@ -20,7 +22,7 @@ export function createHistory({ store, now = () => performance.now() }) {
       return lost.length ? { ...design, ...Object.fromEntries(lost.map((key) => [key, state.design[key]])) } : design;
     };
     const kept = (s) => ({ ...s, ...(body && s.silhouette === before.silhouette && { silhouette: state.silhouette }), design: gone.length ? mended(s.design) : s.design });
-    const clean = (list) => list.map(kept).filter((s, i, all) => !alike(s, all[i + 1] ?? state));
+    const clean = (list) => list.map(kept).filter((s, i, all) => !equal(s, all[i + 1] ?? state));
     past = clean(past); future = clean(future); last = -Infinity;
     tell();
   };
@@ -51,8 +53,8 @@ export function createHistory({ store, now = () => performance.now() }) {
     get canUndo() { return past.length > 0; }, get canRedo() { return future.length > 0; },
     undo() { const moved = replay(past, future); if (moved) { [past, future] = moved; tell(); } return Boolean(moved); },
     redo() { const moved = replay(future, past); if (moved) { [future, past] = moved; tell(); } return Boolean(moved); },
-    /** Un geste commence (`true`) ou se termine (`false`). */
-    hold(on) { held = on ? { kept: false, past, future, start: keep(store.get()) } : null; last = -Infinity; },
+    /** Un geste commence (`true`) ou se termine (`false`). Le dire plusieurs fois pendant le même geste n'en commence pas un autre. */
+    hold(on) { if (on && held) return; held = on ? { kept: false, past, future, start: keep(store.get()) } : null; last = -Infinity; },
     /** Le geste en cours est abandonné et l'état d'avant remis : il ne laisse ni pas à annuler, ni pas à rétablir en moins. */
     revert() {
       if (!held || KEPT.some((k) => store.get()[k] !== held.start[k])) return;

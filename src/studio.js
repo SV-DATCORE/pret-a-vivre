@@ -23,19 +23,23 @@ import { createRunway } from './scene/runway.js';
 import { createStage } from './scene/stage.js';
 import { createWeaver } from './scene/weaver.js';
 import { createImported } from './studio/importees.js';
+import { createTailor } from './studio/epingles.js';
 import { createDressing, createPatience, isFetching } from './studio/rayons.js';
 import { createParade } from './studio/parade.js';
 import { createRevers } from './studio/revers.js';
 import { createPicker } from './studio/pick.js';
 import { createShow } from './studio/show.js';
 import { createCasting, createRecast } from './studio/silhouettes.js';
+import { createFabrics, lined } from './studio/tissus.js';
 import { createPins } from './studio/pins.js';
 import { createWardrobe } from './studio/wardrobe.js';
 import geometryUrl from './assets/geometrie.bin?url';
 import motionUrl from './assets/mouvements.bin?url';
+import trimsUrl from './assets/passementerie/pieces.bin?url';
 
-const PIECES = import.meta.glob('./assets/vestiaire/*.bin', { query: '?url', import: 'default', eager: true });
-const DRESSING = Object.fromEntries(Object.entries(PIECES).map(([path, url]) => [path.match(/([^/]+)\.bin$/)[1], url]));
+const named = (files) => Object.fromEntries(Object.entries(files).map(([path, url]) => [path.match(/([^/]+)\.bin$/)[1], url]));
+const DRESSING = named(import.meta.glob('./assets/vestiaire/*.bin', { query: '?url', import: 'default', eager: true }));
+const TILES = named(import.meta.glob('./assets/tissus/*.bin', { query: '?url', import: 'default', eager: true })), DROPS = named(import.meta.glob('./assets/tombes/*.bin', { query: '?url', import: 'default', eager: true }));
 const TYPES = [...new Set(PASSAGES.map((e) => e.design.type))], PARTS = ['corps', 'second', 'manches', 'bas', 'surtout'];
 const CUT = 9; // secondes que la caméra croit avoir passées : assez pour être déjà en place
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -87,11 +91,12 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   // `wings` : étape encore à l'écran quand la salle s'éteint pour le grand défilé.
   let override = null, wings = null, boost = false, size = { w: 1, h: 1 }, focus = null;
   let parade = null;
-  const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), look = () => revers.of(patient(asked()));
+  const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
   const wardrobe = createWardrobe({
     ...parts, emit, calm, look,
-    onMissing(e, part, kind) { emit('error', e); store.dispatch('refuse', part, kind, part === 'bottom' ? wardrobe.bottom : wardrobe.over); },
+    onMissing(e, part, kind) { emit('error', e); store.dispatch('refuse', part, kind, part === 'bottom' ? wardrobe.bottom : wardrobe.over, wardrobe.port); },
   }), show = createShow({ ...parts, emit, calm, revers });
+  const tailor = createTailor({ scene, rig, mannequin, store, size: () => size, pieces: wardrobe.pieces, refresh: wardrobe.refreshDesign }), atBench = () => { const { step, tab, outil } = look(); return step === 'tenue' && tab === 'etabli' && outil === 'mesures' && wardrobe.dressed && !wardrobe.flying && !timeline.busy && !override; };
   const pins = createPins(scene), dark = createDark(calm ? { iris: 0 } : {}), petals = createPetals();
   scene.add(dark.mesh, petals.mesh);
   let framed = null;
@@ -135,11 +140,12 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   }
   // Un haut du vestiaire se charge à son premier choix ; en attendant, la tenue portée reste sur le mannequin.
   function fetchTop(type) {
-    tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type); });
+    tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type, wardrobe.port); });
   }
   function redesign(state, before) {
     if (tops.has(state.design.type) && !tops.get(state.design.type)) { fetchTop(state.design.type); return; }
-    const { design, step } = state, changedType = design.type !== wardrobe.garment.type, part = PARTS.find((k) => design[k] !== before.design[k]);
+    // Une tenue importée ancienne renvoie à une plus récente : c'est la pièce portée qui compte, pas son nom.
+    const { design, step } = state, changedType = parts.garments[design.type] !== wardrobe.garment, part = PARTS.find((k) => design[k] !== before.design[k]);
     if (changedType && wardrobe.dressed) wardrobe.swap();
     if (changedType || Object.keys({ ...before.design, ...design }).some((k) => k !== 'zones' && design[k] !== before.design[k])) wardrobe.refreshDesign();
     wardrobe.refreshPlacements();
@@ -185,6 +191,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     const chosen = wardrobe.picked();
     if ((chosen?.id ?? null) !== framed) { framed = chosen?.id ?? null; wardrobe.refreshPlacements(); }
     pins.update(wardrobe.garment, chosen && wardrobe.garment.stretched(chosen));
+    tailor.update(atBench());
     if (step === 'exemples') rack.update(dt);
     light.set(...subject(step).map((v, i) => damp(light.getComponent(i), v, 3.4, dt)));
     stage.light(light.x, light.y, light.z);
@@ -202,14 +209,18 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   rig.cut('accueil');
   emit('progress', 1);
 
+  // Une attitude prise d'un coup : le tissu repart de sa place sur elle. En la rattrapant depuis l'ancienne, il traverserait les jambes.
+  const repose = () => { show.update(0); root.updateMatrixWorld(true); wardrobe.reset(); };
+
   return {
-    ...parts, wardrobe, show, revers, pins, advance, size: () => size,
+    ...parts, wardrobe, show, revers, pins, advance, repose,
+    tailor, size: () => size,
     pick: createPicker({ rig, wardrobe, rack, store, pins, size: () => size }),
     get garment() { return wardrobe.garment; },
     /** Le corps choisi se charge encore : celui de l'écran est le précédent. */
     get recasting() { return recast.busy; },
     /** Une pièce choisie se charge encore : la tenue de l'écran est la précédente. */
-    get fetching() { return isFetching(parts, asked().design); },
+    get fetching() { const { design } = asked(); return isFetching(parts, design) || fabrics.waits(design); },
     /** Salle affichée : celle du passage pendant le grand défilé, celle du visiteur sinon. */
     get decor() { return parade.look?.set ?? store.get().set; },
     /** Habille le mannequin d'une tenue cousue d'après un dessin. @param {{ geo: object, model: object, bas: object|null }} piece */
@@ -228,14 +239,14 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
       const before = { x: root.position.x, z: root.position.z, dressed: wardrobe.dressed };
       revers.reset(); override = { ...store.get(), ...next };
       dark.mesh.visible = false; // la salle peut finir de se rallumer après le défilé
-      try { await tops.open(asked().design.type); await wardrobe.wear(); return await work(); } finally {
+      try { await tops.open(asked().design.type); await fabrics.open(asked().design); await wardrobe.wear(); return await work(); } finally {
         override = null;
         // Le plateau est toujours remis en place, même si le logo ne se recharge pas.
         await wardrobe.wear().catch(report);
         show.direct('poser'); root.position.set(before.x, 0, before.z);
         const { step, animation } = store.get();
         show.perform(step === 'defile' ? animation : 'poser', step === 'defile');
-        wardrobe.reset();
+        repose();
         if (!before.dressed) wardrobe.hide();
       }
     },

@@ -23,6 +23,17 @@ JUPES = {
     'plissee': dict(plis=36, face=.024, tour=[(.90, 1.00), (.70, 1.18), (.47, 1.42)], bas=.47, tissu=dict(CREPE, flexion=5), maille=.012),
 }
 
+# Les deux autres mains de la tissuthèque. Une soie coule en plis fins et serrés ; un cuir, un denim, un tulle tiennent debout en quelques grands plis.
+# La même pièce est refaite dans chacune : mêmes points, autre tombé. Le crayon est déjà raide, l'asymétrique déjà fluide.
+MAINS = {
+    'fluide': dict(masse=.125, tension=16, biais=.8, flexion=.22),
+    'raide': dict(masse=.300, tension=34, biais=6, flexion=26, qualite=32),
+}
+# Là où cette main ne tient pas : un pli couché trop raide se rouvre en battant, une pince de pantalon trop raide ne se ferme plus.
+MAINS_PROPRES = {
+    'plissee-raide': dict(masse=.220, tension=24, biais=3, flexion=9, qualite=32),
+}
+
 # Pantalons, tracés sur le même bassin que le droit de fiches.py. Le cigarette s'arrête à la cheville, le large frôle le sol.
 FLUIDE = dict(masse=.220, tension=20, biais=1.5, flexion=1.6, soi=True)
 PANTALONS = {

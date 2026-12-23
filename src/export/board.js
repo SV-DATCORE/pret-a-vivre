@@ -3,17 +3,20 @@ import { Color, DirectionalLight, HemisphereLight, OrthographicCamera, Scene } f
 import { fittingPose } from '../body/poses.js';
 import { SILHOUETTES } from '../body/silhouettes.js';
 import { FINISHES, NAME, THREADS } from '../config.js';
+import { couponFill } from '../garment/coupon.js';
 import { pieceAt, resolveDesign, resolvePlacements, ZONES } from '../garment/design.js';
-import { isImported, layoutOf } from '../garment/models.js';
+import { isImported, layoutOf, retouchOf } from '../garment/models.js';
 import { FITS, weaveOf } from '../garment/tailoring.js';
+import { flowed } from './colonne.js';
 import { describe } from './fiche.js';
 import { breathe, toBlob } from './files.js';
 
+const SWATCH = 0.24; // tissu montré par une case de la palette, en mètres
 const INK = '#132838', PAPER = '#faf9f5', MUTED = '#516675', LINE = '#c6cdd0';
 const cm = (width) => (100 * width).toFixed(1).replace('.', ',') + ' cm';
 
 function compose(ctx, { design, placements, silhouette }) {
-  const d = resolveDesign(design), drawn = isImported(d.type), { title: outfit, palette, details } = describe(d);
+  const d = resolveDesign(design), drawn = isImported(d.type), { title: outfit, palette, details, bench } = describe(d);
   const marks = resolvePlacements(design, placements);
   const text = (s,x,y,size=32,weight=500,color=INK,max=1800) => {
     ctx.fillStyle = color; ctx.font = weight + ' ' + size + 'px "Archivo Variable", sans-serif';
@@ -26,34 +29,37 @@ function compose(ctx, { design, placements, silhouette }) {
   text(NAME,1630,86,40,750);
   ctx.font = '78px Georgia, serif'; ctx.fillStyle = INK;
   ctx.fillText(outfit,80,192,1110);
-  text(weaveOf(d).label + (drawn ? '    /    D’après un dessin' : '    /    Coupe ' + FITS[d.coupe].toLowerCase()),1240,186,40,500,INK,670);
+  text(weaveOf(d).label + (drawn ? '    /    D’après un dessin' : '    /    Coupe ' + ('taille' in retouchOf(design, 'haut') ? 'retouchée' : FITS[d.coupe].toLowerCase())),1240,186,40,500,INK,670);
   line(84,234,1832);
   for (const [x,title] of [[84,'01    DEVANT'],[708,'02    DOS'],[1332,'03    DÉTAILS']]) label(title,x,301);
   line(84,1586,1832);
   label('04    PALETTE',84,1655);
-  palette.forEach(({ part, title, cloth },i) => {
+  palette.forEach(({ part, title, cloth, coupon },i) => {
     const step = Math.min(464, 1832/palette.length), x = 84+i*step, room = step-150;
-    ctx.fillStyle = d[part]; ctx.fillRect(x,1698,112,105);
+    ctx.fillStyle = (coupon && couponFill(ctx, { coupon: { ...coupon, sur: ['haut'] } }, SWATCH, 112)) ?? d[part]; ctx.fillRect(x,1698,112,105);
     ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.strokeRect(x,1698,112,105);
     text(title,x+134,1728,32,700,INK,room);
-    const name = THREADS.find((t) => t.id === design[part])?.label;
+    const name = coupon ? 'Votre tissu' : THREADS.find((t) => t.id === design[part])?.label;
     text([name,d[part].toUpperCase()].filter(Boolean).join('  '),x+134,1766,27,450,MUTED,room);
     if (cloth) text(cloth,x+134,1802,27,450,MUTED,room);
   });
   line(84,1862,1832);
   label('05    CONSTRUCTION',84,1931);
-  // Une tenue de plusieurs pièces a plus à dire : les lignes se resserrent au lieu de déborder.
-  const step = Math.min(59, 244/(details.length-1));
-  details.forEach((s,i) => text(s,84,2006+step*i,35, i ? 450 : 650,INK,790));
+  // Une tenue passée à l'établi a une colonne de plus, sous la vue de dos ; les textes passent à la ligne, puis se resserrent, au lieu de déborder.
+  const wide = bench.length ? 584 : 790, right = bench.length ? 1332 : 978;
+  const widthOf = (s,size,weight) => { ctx.font = weight + ' ' + size + 'px "Archivo Variable", sans-serif'; return ctx.measureText(s).width; };
+  const column = (items,x) => { const { size, lines } = flowed(widthOf, items, { width: wide, height: 246 }); lines.forEach((l) => text(l.text,x,2006+l.y,size,l.weight,INK,wide)); };
+  column(details.map((s,i) => ({ text: s, weight: i ? 450 : 650 })),84);
+  if (bench.length) { label('06    ÉTABLI',708,1931); column(bench.flatMap(({ name, notes }) => [{ text: name, weight: 650 }, ...notes.map((s) => ({ text: s }))]),708); }
   const { label: shape, measures: m } = SILHOUETTES.find((s) => s.id === silhouette) ?? SILHOUETTES[0];
-  text(`Présenté sur : ${shape}, ${m.stature} cm  ·  ${m.poitrine} / ${m.taille} / ${m.hanches}`,84,2301,30,450,MUTED,790);
-  label('06    MARQUAGES',978,1931);
-  text(marks.length ? FINISHES[d.finition] + '   /   Largeur et rotation' : 'Sans logo',978,2006,35,650);
+  text(`Présenté sur : ${shape}, ${m.stature} cm  ·  ${m.poitrine} / ${m.taille} / ${m.hanches}`,84,2301,30,450,MUTED,wide);
+  label(bench.length ? '07    MARQUAGES' : '06    MARQUAGES',right,1931);
+  text(marks.length ? FINISHES[d.finition] + '   /   Largeur et rotation' : 'Sans logo',right,2006,35,650,INK,wide);
   marks.forEach((p,i) => {
-    const x = 978 + (i%2)*484, y = 2076 + Math.floor(i/2)*93;
+    const x = right + (i%2)*(bench.length ? 300 : 484), room = bench.length ? 280 : 460, y = 2076 + Math.floor(i/2)*93;
     const where = p.moved ? pieceAt(p.at, layoutOf(d.type)).label : ZONES[p.id]?.label;
-    text(where,x,y,31,600);
-    text(cm(p.width) + '    /    ' + Math.round(p.angle) + '°',x,y+38,29,450,MUTED);
+    text(where,x,y,31,600,INK,room);
+    text(cm(p.width) + '    /    ' + Math.round(p.angle) + '°',x,y+38,29,450,MUTED,room);
   });
   line(84,2348,1832);
   text('Rendu indicatif. Valider les mesures, les couleurs sur échantillon et le placement des motifs avec le designer.',84,2426,30,500,MUTED,1832);

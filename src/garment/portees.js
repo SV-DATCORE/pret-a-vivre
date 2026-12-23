@@ -23,15 +23,15 @@ export function wornPieces({ garments, drapes, vestes }, design) {
 /**
  * Range un tissu sous ceux qui le couvrent, au repos : il recule un peu, pour ne jamais les percer. Rentré, un haut est coupé à la ceinture ;
  * il ne passe donc pas sous le bas.
- * @param {{ position: Float32Array, simTris: Uint32Array }} part @param {{ position: Float32Array, simTris: Uint32Array }[]} above
+ * @param {{ position: Float32Array, simTris: Uint32Array, role?: string }} part @param {{ position: Float32Array, simTris: Uint32Array, role?: string }[]} above une veste plaque un haut plus ample qu'elle
  * @returns {{ position: Float32Array, hidden: Float32Array }} `hidden` : profondeur de chaque point sous le bord d'un autre, en mètres
  */
-export function tuckedUnder({ position, simTris }, above) {
-  const hidden = new Float32Array(position.length / 3);
-  for (const over of above) layered({ position, tris: simTris }, { position: over.position, tris: over.simTris }).hidden.forEach((v, i) => { hidden[i] = Math.max(hidden[i], v); });
+export function tuckedUnder({ position, simTris, role }, above) {
+  const hidden = new Float32Array(position.length / 3), press = new Float32Array(hidden.length);
+  for (const over of above) { const under = layered({ position, tris: simTris }, { position: over.position, tris: over.simTris }, { tight: role === 'haut' && over.role === 'veste' }); under.hidden.forEach((v, i) => { hidden[i] = Math.max(hidden[i], v); }); under.press?.forEach((v, i) => { press[i] = Math.max(press[i], v); }); }
   if (!hidden.some(Boolean)) return { position, hidden };
   const normal = normalsOf(position, simTris);
-  return { hidden, position: position.map((v, k) => v - normal[k] * PUSH * smoothstep(0, SOON, hidden[Math.floor(k / 3)])) };
+  return { hidden, position: position.map((v, k) => { const i = Math.floor(k / 3); return v - normal[k] * Math.max(PUSH * smoothstep(0, SOON, hidden[i]), press[i]); }) };
 }
 
 /** Dit si un triangle se voit. `depth(i)` : profondeur sous un autre tissu ; `height(i)`, `wide(i)` : place au repos ; `trunk` : demi-largeur du buste, pour un haut rentré. */
