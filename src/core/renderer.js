@@ -6,5 +6,6 @@ export function createRenderer(canvas) {
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // relire chaque nuanceur fige l'écran : seulement pendant le développement
   return renderer;
 }

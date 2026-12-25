@@ -2,7 +2,7 @@
 import { BASE, createSilhouette, PLAIN } from '../body/silhouettes.js';
 import { loadGeometry } from '../core/geometry.js';
 
-const FILES = import.meta.glob('../assets/silhouettes/*.bin', { query: '?url', import: 'default', eager: true });
+const FILES = import.meta.glob('../assets/silhouettes/*.bin', { query: '?plie', import: 'default', eager: true });
 
 /** @param {object} geo contenu de geometrie.bin @returns {(id: string) => Promise<object>} */
 export function createCasting(geo) {

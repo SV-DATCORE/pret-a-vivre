@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveDesign } from '../src/garment/design.js';
 import { ETOFFES, etoffesFor, isEtoffe, isFiled, mixed, tintOf } from '../src/garment/etoffes.js';
-import { addWeave, weaveTexture } from '../src/garment/fabric.js';
+import { addWeave, setWeaves, weaveTexture } from '../src/garment/fabric.js';
 import { bottomsOf, drapedDesign, enrollDraped, vesteDesign } from '../src/garment/models.js';
 import { normalsOf } from '../src/garment/couches.js';
 import { cloths, fitPattern, weaveOf } from '../src/garment/tailoring.js';
@@ -13,7 +13,7 @@ import { clothed, createFabrics } from '../src/studio/tissus.js';
 import { lit, reduced } from '../src/ui/loupe.js';
 import { cleanCreation } from '../src/vestiaire/creation.js';
 import { INITIAL } from '../src/state.js';
-import { all, at, gap, garments, read } from './outils.js';
+import { all, at, gap, garments, geo, read } from './outils.js';
 
 const NAMES = Object.keys(ETOFFES), base = { ...INITIAL.design, type: 'tee', port: 'libre', coupe: 'droite', bottom: 'godets', tissu: 'uni' };
 const godets = read('src/assets/vestiaire/godets.bin'); enrollDraped('godets', godets);
@@ -83,6 +83,12 @@ describe('le chargement', () => {
     await vi.waitFor(() => expect(s.refresh).toHaveBeenCalledTimes(1)); expect(s.of({ design: { ...robe, tissu: 'satin' } }).design.tissu).toBe('satin');
     const asked = { design: { ...robe, tissu: 'cuir' }, step: 'tenue' }; expect(s.waits(asked.design)).toBe(true); expect(s.of(asked)).toEqual({ design: { ...robe, tissu: 'satin' }, step: 'tenue' }); s.of(asked);
     await vi.waitFor(() => expect(s.refresh).toHaveBeenCalledTimes(2)); expect(s.of(asked)).toBe(asked); expect(load.mock.calls.map(([url]) => url)).toEqual(['/tombes/robe', '/cuir']);
+  });
+  it('ne garde sa matière d’avant que si le nouveau vêtement en a la trame', () => {
+    const { mesh: _, ...house } = geo.weaves, s = shop(vi.fn(async () => tile)); setWeaves(house);
+    try {
+      s.of({ design: { ...base, type: 'robe', tissu: 'brillant' } }); expect(s.of({ design: { ...base, tissu: 'paillettes' } }).design.tissu).toBe('uni'); // le brillant d'un tee est un filet, pas encore livré
+    } finally { setWeaves(geo.weaves); }
   });
   it('ce qui n’a pas pu se charger n’est plus attendu : un tournage peut commencer', async () => {
     const s = shop(vi.fn(async () => { throw new Error('réseau'); })), denim = { ...base, tissu: 'denim' }; s.of({ design: denim }); expect(s.waits(denim)).toBe(true);

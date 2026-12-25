@@ -18,7 +18,7 @@ const shotsOf = ({ design, allure }, i) => {
 /**
  * @param {object} parts
  * @param {() => object} parts.base état du visiteur : lu, jamais modifié
- * @param {() => Promise<void>} parts.prepare brode les griffes d'avance, pendant le premier noir
+ * @param {(passage: object) => Promise<void>} parts.prepare va chercher les pièces du passage et brode les griffes d'avance, pendant le noir
  * @param {boolean} [parts.calm] le visiteur préfère moins de mouvement : chaque tenue garde la marche de la maison
  * @param {() => void} parts.refit remet le tissu, la lumière et la caméra sur le mannequin, d'un coup
  */
@@ -35,7 +35,7 @@ export function createParade({ show, wardrobe, stage, mannequin, dark, petals, e
     ready = false;
     look = { ...own, design, logo, placements: {}, set: decor, mannequin: passage.mannequin ?? own.mannequin };
     petals.stop(); stage.setMood(decor); mannequin.setFinish(look.mannequin);
-    await prepare(); if (mine !== ticket) return;
+    await prepare(passage); if (mine !== ticket) return;
     await wear(); if (mine !== ticket) return;
     if (calm) show.enter(STILL); else show.enter(shotsOf(passage, index), passage.allure);
     refit();

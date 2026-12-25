@@ -1,6 +1,5 @@
 // Poste de broderie : le tambour géant, l'aiguille qui dessine le logo et la raclette de sérigraphie.
-import { CircleGeometry, Color, DoubleSide, Group, Mesh, MeshPhysicalMaterial, PlaneGeometry, Quaternion, RepeatWrapping, RingGeometry, Vector2, Vector3 } from 'three';
-import { detailNormals } from '../garment/fabric.js';
+import { CircleGeometry, Color, DataTexture, DoubleSide, Group, Mesh, MeshPhysicalMaterial, PlaneGeometry, Quaternion, RepeatWrapping, RingGeometry, Vector2, Vector3 } from 'three';
 import { STITCH_FIELDS } from '../logo/stitches.js';
 import { createThreads } from '../logo/threads.js';
 import { damp, easing } from '../core/tween.js';
@@ -38,10 +37,9 @@ export function createHoop(props) {
   frame.rotation.x = Math.PI / 2;
   frame.scale.setScalar(HOOP.scale);
 
-  const weave = detailNormals('chemise');
-  weave.wrapS = weave.wrapT = RepeatWrapping;
-  weave.repeat.set(26, 26);
-  const linen = new MeshPhysicalMaterial({ color: '#f6f3ec', roughness: 0.92, sheen: 0.3, sheenRoughness: 0.7, normalMap: weave, normalScale: new Vector2(0.55, 0.55), side: DoubleSide });
+  // La trame du tissu tendu arrive après l'ouverture (`setWeave`) : jusque-là, il est lisse.
+  const plain = Object.assign(new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1), { needsUpdate: true });
+  const linen = new MeshPhysicalMaterial({ color: '#f6f3ec', roughness: 0.92, sheen: 0.3, sheenRoughness: 0.7, normalMap: plain, normalScale: new Vector2(0.55, 0.55), side: DoubleSide });
   const cloth = new Mesh(new CircleGeometry(0.972 * HOOP.scale, 96), linen), skirt = new Mesh(rippledCloth(0.99 * HOOP.scale, 1.3 * HOOP.scale), linen);
   skirt.position.z = -0.03;
   cloth.receiveShadow = skirt.receiveShadow = skirt.castShadow = cloth.castShadow = true;
@@ -116,6 +114,8 @@ export function createHoop(props) {
     root, tip, art, cloth,
     get threads() { return threads; }, get working() { return Boolean(job); }, get progress() { return job?.count ? job.done / job.count : 1; }, get stitched() { return Math.floor(job?.done ?? logo?.program.count ?? 0); },
     setFabric(hex) { linen.color.set(hex); },
+    /** Donne sa trame au tissu tendu. @param {object} weave armure chargée, voir `weaveTexture` */
+    setWeave(weave) { weave.wrapS = weave.wrapT = RepeatWrapping; weave.repeat.set(26, 26); linen.normalMap = weave; plain.dispose(); },
     setLogo(next, finish) {
       job?.resolve(false); job = null;
       clear(); logo = next;

@@ -54,13 +54,19 @@ describe('rayons', () => {
     expect(load).not.toHaveBeenCalled();
   });
   it('tant qu’un haut se charge, le mannequin garde ce qu’il porte', async () => {
-    const shelves = dressing(part), base = { type: 'tee' }, patient = createPatience(shelves, base);
+    const shelves = dressing(part), base = { type: 'tee' }, patient = createPatience(({ type }) => shelves.tops.has(type) && !shelves.tops.get(type), base);
     const asked = { design: { type: 'blouse' }, set: 'salon' };
     expect(patient(asked)).toEqual({ design: base, set: 'salon' });
     const worn = { design: { type: 'polo' } };
-    expect(patient(worn)).toBe(worn); expect(patient(asked).design).toBe(worn.design);
+    expect(patient(worn)).toBe(worn); expect(patient(asked).design).toBe(worn.design); expect(patient.worn).toBe(worn.design);
     await shelves.tops.open('blouse');
     expect(patient(asked)).toBe(asked);
+  });
+  it('une tenue prêtée au défilé ou à un export n’est jamais prise pour celle du visiteur', () => {
+    const base = { type: 'tee' }, mine = { type: 'blouse' }, passage = { type: 'polo' }, late = { type: 'raglan' };
+    const patient = createPatience(({ type }) => type === 'blouse' || type === 'raglan', base, (design) => design === mine);
+    expect(patient({ design: passage }).design).toBe(passage); expect(patient({ design: late }).design).toBe(passage);
+    expect(patient({ design: mine }).design).toBe(base); expect(patient.worn).toBe(base);
   });
 });
 

@@ -208,9 +208,10 @@ body:not([data-step="accueil"]) .pied { background: var(--papier); color: var(--
 .rideau .voix { font-size: clamp(1.5rem, 5vw, 2.2rem); line-height: 1.7; }
 /* Le chargement : une aiguille tire son fil. */
 .couture { position: relative; width: min(420px, 78vw); height: 10px; }
-.couture i { position: absolute; left: 0; top: 4.5px; width: calc(var(--fait, 0.06) * (100% - 44px)); height: 1px; background: currentColor; transition: width 0.8s; }
+.couture i { position: absolute; left: 0; top: 4.5px; width: calc(var(--fait, 0) * (100% - 44px)); height: 1px; background: currentColor; transition: width 0.35s ease-out; }
 .couture i::after { content: ""; position: absolute; left: 100%; top: -2px; width: 44px; height: 5px; border-radius: 3px 50% 50% 3px / 50%; background: radial-gradient(ellipse 5px 1px at 7px 50%, #b2081b 98%, transparent), #fff; }
-.panne .couture, .rideau:not(.panne) .bouton { display: none; }
+.couture-part { min-height: 1.4em; font-size: 0.82rem; font-variant-numeric: tabular-nums; opacity: 0.82; }
+.panne .couture, .panne .couture-part, .rideau:not(.panne) .bouton { display: none; }
 .rideau .bouton { margin-top: 18px; }
 .avis { position: fixed; z-index: 30; left: 50%; top: calc(var(--entete) + 8px); transform: translateX(-50%); width: max-content; max-width: min(460px, calc(100vw - 24px)); padding: 8px 12px; background: var(--encre); color: var(--papier); font-size: 0.76rem; font-weight: 600; box-shadow: 0 8px 24px rgb(29 13 20 / 0.4); overflow-wrap: anywhere; }
 .tournage { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 16px; border: 0; background: var(--papier); color: var(--encre); text-align: center; }

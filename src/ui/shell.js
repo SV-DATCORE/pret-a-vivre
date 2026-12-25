@@ -3,7 +3,7 @@ import { PARADE } from '../collection.js';
 import { h, svg } from './dom.js';
 
 export const STEPS = [{ id: 'tenue', label: 'Tenue' }, { id: 'logo', label: 'Griffe' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Collection' }];
-const NOTICE = 7000, CURTAIN = 1300, VEIL = 620, THREADING = 'On enfile l’aiguille…', PRESSING = 'On repasse les tenues…';
+const NOTICE = 7000, CURTAIN = 1300, VEIL = 620, ARRIVED = 0.8, THREADING = 'On enfile l’aiguille…', PRESSING = 'On repasse la tenue…';
 const SCENE = { visite: 'Visite de la maison en 3D. Flèches haut et bas pour suivre le fil.', atelier: 'Atelier en 3D. Flèches pour tourner autour, touches plus et moins pour zoomer.' };
 // Panneau à droite : la même règle que dans style.css.
 const WIDE = '(min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 500px)';
@@ -20,7 +20,9 @@ const ICONS = {
 };
 
 export function createShell({ store, go }) {
-  let timer = 0, curtain = 0, handlers = {};
+  let timer = 0, curtain = 0, done = 0, handlers = {};
+  /** Le mot du rideau : on enfile l'aiguille tant que les fichiers arrivent, on repasse pendant le montage. */
+  const dressCurtain = () => { const words = done < ARRIVED ? THREADING : PRESSING; if ($('couture-texte').textContent !== words && !$('rideau').classList.contains('panne')) $('couture-texte').textContent = words; };
   function notify(message) {
     const node = $('avis');
     node.textContent = message; node.hidden = false;
@@ -86,14 +88,21 @@ export function createShell({ store, go }) {
       aside.hidden = !panel;
       if (moved && panel && aside.dataset.size === 'plie') setSize('compact');
     },
-    progress(p) { $('couture').style.setProperty('--fait', String(p)); if (p > 0.5) $('couture-texte').textContent = PRESSING; },
+    /** Avance le fil du rideau. @param {number} p part vraiment faite, de 0 à 1 ; tant que le rideau est baissé, le fil ne recule jamais */
+    progress(p) {
+      done = Math.max(done, p);
+      const percent = String(Math.round(done * 100));
+      if (percent === $('couture').getAttribute('aria-valuenow') && $('couture-part').textContent) return; // les octets arrivent par centaines de paquets : on n'écrit que ce qui se voit
+      $('couture').style.setProperty('--fait', String(done)); $('couture').setAttribute('aria-valuenow', percent); $('couture-part').textContent = `${percent} %`;
+      dressCurtain();
+    },
     /** Lève le rideau. */
-    open() { const r = $('rideau'); r.classList.add('leve'); clearTimeout(curtain); curtain = setTimeout(() => { r.hidden = true; }, CURTAIN); },
+    open() { const r = $('rideau'); done = 0; r.classList.add('leve'); clearTimeout(curtain); curtain = setTimeout(() => { r.hidden = true; }, CURTAIN); },
     /** Le rabaisse, le temps de finir un montage. */
-    close() { const r = $('rideau'); clearTimeout(curtain); $('couture-texte').textContent = THREADING; r.hidden = false; void r.offsetWidth; r.classList.remove('leve', 'panne'); },
+    close() { const r = $('rideau'); clearTimeout(curtain); r.hidden = false; void r.offsetWidth; r.classList.remove('leve', 'panne'); this.progress(0); },
     /** Éclair de lumière entre la visite et l'atelier. */
     veil(on) { $('voile').classList.toggle('plein', on); return new Promise((r) => setTimeout(r, on ? VEIL : 0)); },
-    fail(message) { $('rideau').classList.add('panne'); $('couture-texte').textContent = message; },
+    fail(message) { done = 0; $('rideau').classList.add('panne'); $('couture-texte').textContent = message; },
     update(state, cameraOn = false) {
       const home = state.step === 'accueil';
       Object.assign(document.body.dataset, { step: state.step, decor: state.set });

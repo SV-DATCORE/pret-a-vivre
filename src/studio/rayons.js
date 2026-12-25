@@ -4,7 +4,7 @@ import { bottomsOf, drapedType, enrollDraped, isLate, isVeste, MODELS, vesteOf, 
 import { PIECES } from '../garment/retouches.js';
 import { nameOfPiece } from '../state.js';
 
-const MISSING = 'Cette pièce n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
+export const MISSING = 'Cette pièce n’a pas pu être chargée. Vérifiez la connexion, puis réessayez.';
 
 /**
  * Un rayon : des pièces chargées à la demande. Un chargement raté se retente au choix suivant.
@@ -57,6 +57,23 @@ export function shownVeste(design, worn, ready) {
   return !asked || ready(asked) ? asked : (worn && vesteOf({ ...design, veste: worn })) ?? null;
 }
 
+/**
+ * Tout ce qu'il faut pour montrer une tenue d'un coup, d'où que ça vienne : pièces de base (reserve.js) et haut du vestiaire. Le reste se pose par-dessus en arrivant.
+ * @param {{ reserve: object, geo: { bottoms: Record<string, object>, shoes: Record<string, object> } } & ReturnType<typeof createDressing>} parts
+ */
+export function createArrivals({ reserve, tops, drapes, geo }) {
+  const late = ({ type }) => tops.has(type) && !tops.get(type);
+  // En attendant une jupe, les jambes gardent le pantalon droit et ses derbies. S'ils ne sont pas là non plus, la tenue entière attend.
+  const bare = (design) => { const kind = bottomsOf(design); return !(geo.bottoms.trousers && geo.shoes.derby) && drapes.has(kind) && !drapes.get(kind); };
+  const of = (part) => (e) => { throw Object.assign(new Error(e.message, { cause: e }), { part }); };
+  return {
+    /** @param {object} design */
+    lacks: (design) => late(design) || bare(design) || reserve.missing(design).length > 0,
+    /** L'erreur porte le réglage qui demandait la pièce (`part`). @param {object} design */
+    open: (design) => Promise.all([tops.open(design.type).catch(of('type')), bare(design) ? drapes.open(bottomsOf(design)).catch(of('bottom')) : null, reserve.open(design)]),
+  };
+}
+
 /** Une pièce de cette tenue n'est-elle pas encore chargée ? @param {ReturnType<typeof createDressing>} dressing @param {object} design */
 export const isFetching = ({ tops, drapes, vestes }, design) => [[tops, design.type], [drapes, bottomsOf(design)], [vestes, vesteOf(design)]].some(([shelf, kind]) => shelf.has(kind) && !shelf.get(kind));
 
@@ -71,14 +88,18 @@ export function createLeft(store) {
 }
 
 /**
- * La création telle qu'on peut la montrer : tant qu'un haut se charge, le mannequin garde ce qu'il porte.
- * @param {{ tops: ReturnType<typeof createShelf> }} dressing @param {object} base création de départ, toujours prête
+ * La création telle qu'on peut la montrer : tant qu'une de ses pièces se charge, le mannequin garde ce qu'il porte.
+ * @param {(design: object) => boolean} lacks manque-t-il une pièce à cette tenue ? @param {object} base création de départ, toujours prête
+ * @param {(design: object) => boolean} [mine] est-ce la création du visiteur ? Celles du défilé et des exports ne font que passer
  */
-export function createPatience({ tops }, base) {
-  let last = base;
-  return (look) => {
-    const waits = tops.has(look.design.type) && !tops.get(look.design.type);
-    if (!waits) last = look.design;
-    return waits ? { ...look, design: last } : look;
+export function createPatience(lacks, base, mine = () => true) {
+  let last = base, own = base;
+  const patient = (look) => {
+    const { design } = look, theirs = mine(design);
+    if (lacks(design)) return { ...look, design: theirs ? own : last };
+    last = design; if (theirs) own = design;
+    return look;
   };
+  /** La dernière création du visiteur montrée entière. */
+  return Object.defineProperty(patient, 'worn', { get: () => own });
 }

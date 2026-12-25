@@ -247,6 +247,30 @@ Reste à faire dans cette étape :
 - **Patron PDF à l'échelle 1** avec marges de couture et métrage, présenté comme indicatif.
 - Accueil et textes revus : « Votre création prend vie ». Le logo devient une finition parmi d'autres.
 
+### Le chargement allégé
+
+Demandé après l'avis d'un testeur, qui attendait 20 à 30 secondes. Fait le 25 décembre 2026 :
+
+- l'atelier ne télécharge que la tenue à porter ; chaque autre pièce arrive à son premier choix, et le mannequin garde la précédente en attendant ;
+- les fichiers 3D sont pliés pour se comprimer mieux, sans rien perdre : 3,5 Mo avant d'ouvrir l'atelier au lieu de 8,4 ;
+- un seul vêtement est cousu à l'ouverture, et les matières se préparent sans figer l'écran ;
+- le fil du rideau et son pourcentage suivent les octets vraiment reçus ;
+- la caméra ne s'allume que si l'on touche son bouton ;
+- une fois en ligne chez Vercel, les fichiers déjà reçus ne seront plus redemandés à la visite suivante (`vercel.json`).
+
+Mesuré sur ordinateur, au format téléphone, entre le clic et l'atelier ouvert :
+
+| Conditions | Avant | Après |
+|---|---|---|
+| Réseau rapide | 3,9 s | 2,1 s |
+| Réseau rapide, processeur quatre fois plus lent | 13,4 s | 4,8 s |
+| 10 Mbit/s | 10,1 s | 4,4 s |
+| 1,6 Mbit/s (3G faible), processeur quatre fois plus lent | 52,9 s | 19,8 s |
+
+Contrôles : tous les parcours repassés, et sept situations de réseau lent ou coupé rejouées dans Chrome. Sur 46 tenues, deux laissent voir le corps sur quelques pixels à la première image de la marche, vues de profil (`longue-veste`, `volant-robe`) : c'était déjà le cas avant.
+
+Pas encore vérifié : un vrai téléphone sur un vrai réseau faible, et la mémoire du navigateur une fois en ligne.
+
 ## Des idées pour l'atelier idéal
 
 Classées par ce qu'elles apportent, à garder ou à écarter :

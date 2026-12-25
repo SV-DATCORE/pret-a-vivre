@@ -16,6 +16,8 @@ import { createRender } from './rendu/index.js';
 import { checkFile, prepareLogo } from './logo/pipeline.js';
 import { createStore, INITIAL } from './state.js';
 import { createStudio } from './studio.js';
+import { DELIVERED } from './studio/montage.js';
+import { createStock } from './studio/stock.js';
 import { createFilm } from './ui/film.js';
 import { createFrameLoop } from './ui/frame-loop.js';
 import { createHold } from './ui/tenir.js';
@@ -42,7 +44,8 @@ import { createView } from './vue/index.js';
 const HOUSE = ['100 80px "Big Shoulders Display Variable"', '200 30px "Playwrite FR Trad"', '500 16px "Archivo Variable"'];
 const FACES = ['400 40px "Bagel Fat One"', '400 40px Graduate', '400 40px Yellowtail', '800 40px "Archivo Variable"'];
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml';
-const HOME = 'accueil', OVERTURE = 3600, PATIENCE = 1500;
+const HOUSE_PARTS = { code: 0.6, lettres: 0.75, visite: 0.85 }; // part de la maison déjà là quand ce fichier s'exécute, quand ses caractères sont arrivés, puis quand la visite l'est
+const HOME = 'accueil', OVERTURE = 3600, PATIENCE = 1500, SETTLED = 2500; // SETTLED : l'atelier est à l'écran, le reste de ses fichiers peut venir
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mobile = isMobile();
 const store = createStore({ ...INITIAL, window: mobile, sound: true }), sound = createSound(), known = (step) => step === PARADE || STEPS.some((s) => s.id === step);
 const vestiaire = createVestiaire({ store, memory: createMemory(), prepare: prepareLogo, files, photo: () => takePortrait(house.studio), warn: (message) => shell.notify(message), report: (e) => console.warn('Vestiaire :', e) });
@@ -68,6 +71,8 @@ const addressOf = (step) => (step === HOME ? location.pathname + location.search
 const once = (make) => { let made = null; return () => (made ??= make().catch((e) => { made = null; throw e; })); };
 
 const panels = {}, house = { entrance: null, studio: null, table: null, legende: null, building: false, urgent: false, held: false };
+// Les fichiers de l'atelier : le rideau suit ce qui est vraiment arrivé. Une fois l'atelier monté, ce qui arrive encore ne regarde plus le rideau.
+const stock = createStock({ onProgress: (share) => { if (!house.studio) shell.progress(share * DELIVERED); } });
 const renderer = openRenderer(), theatre = renderer && createTheatre({ renderer, home: atHome });
 let turns = 0, target = HOME, drawSpools = () => {};
 const loop = theatre && createFrameLoop({
@@ -80,12 +85,13 @@ function openRenderer() { try { return createRenderer(shell.canvas); } catch (e)
 const breathe = async () => { do { await new Promise((r) => setTimeout(r, house.urgent ? 0 : 34)); } while (!house.urgent && atHome() && house.entrance && !house.entrance.still); };
 
 const openEntrance = once(async () => {
-  const { createEntrance } = await import('./monde/entree.js');
+  const { createEntrance } = await import('./monde/entree.js'); shell.progress(HOUSE_PARTS.visite);
   const entrance = await createEntrance({ renderer, canvas: shell.canvas, root: document.getElementById(HOME), name: NAME, small: mobile, calm, active: () => atHome() && !filming(), play: sound.play });
   theatre.setEntrance(entrance); house.entrance = entrance;
 });
 const openStudio = once(async () => {
   house.building = true;
+  stock.order(store.get().design); // avant tout le reste : c'est lui qu'on attend le plus
   try { await loadFaces(FACES); await mountStudio(); } finally { house.building = false; }
 });
 
@@ -103,8 +109,9 @@ async function go(step) {
     if (crossing && !calm) await shell.veil(true);
     if (turn !== turns) return;
     store.dispatch('set', { step });
-    if (home) { house.entrance.voyage.go(0); house.entrance.wake(); } else if (crossing && mobile && store.get().window) house.windowMode.startCamera().catch(() => { /* sans caméra, l'inclinaison suffit */ });
+    if (home) { house.entrance.voyage.go(0); house.entrance.wake(); }
     shell.open(); shell.veil(false);
+    if (!home) setTimeout(() => house.studio.finish().catch((e) => console.error(e)), SETTLED);
   } catch (e) { if (turn === turns) { target = store.get().step; fail(e); } }
 }
 
@@ -257,7 +264,7 @@ function focusTitle() {
 // L'atelier : scène, panneaux et réglages, reliés à l'état une fois montés.
 async function mountStudio() {
   const hooks = { table: narrate, progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), passage: (p) => { programme.update(p); shell.update(shown(store.get()), windowMode.camera); }, dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
-  const studio = await createStudio({ canvas: shell.canvas, renderer, store, calm, pause: breathe, emit: (name, value) => hooks[name]?.(value) });
+  const studio = await createStudio({ canvas: shell.canvas, renderer, stock, store, calm, pause: breathe, emit: (name, value) => hooks[name]?.(value) });
   const windowMode = createWindowMode({
     rig: studio.rig, canvas: shell.canvas, onChange: () => syncWindow(),
     onLost: () => { syncWindow(); shell.notify(isMobile() ? 'La caméra s’est arrêtée. L’effet fenêtre continue avec l’inclinaison.' : 'La caméra s’est arrêtée. L’effet fenêtre continue avec la souris.'); },
@@ -328,7 +335,9 @@ async function start() {
   bindHouse();
   // Une mémoire qui ne répond pas ne doit retenir personne à la porte.
   const awake = vestiaire.wake(), back = Promise.race([awake, new Promise((r) => setTimeout(r, PATIENCE, false))]);
-  await loadFaces(HOUSE);
+  const direct = code !== null || known(asked), arrived = (part) => { if (!direct) shell.progress(part); }; // vers l'atelier, le fil suit ses fichiers à lui
+  arrived(HOUSE_PARTS.code);
+  await loadFaces(HOUSE); arrived(HOUSE_PARTS.lettres);
   const returning = await back;
   loop.resume();
   if (returning && code === null) welcome();
@@ -338,7 +347,8 @@ async function start() {
   else {
     await openEntrance();
     shell.open(); house.entrance.wake();
-    // Le nom d'abord ; l'atelier se monte ensuite, en coulisses.
+    // Le nom d'abord ; les fichiers de l'atelier arrivent pendant qu'il se trace, et l'atelier se monte ensuite, en coulisses.
+    stock.order(store.get().design);
     setTimeout(() => openStudio().catch((e) => console.error(e)), calm ? 0 : OVERTURE);
   }
   document.body.dataset.ready = 'true';

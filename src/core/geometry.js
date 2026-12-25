@@ -1,4 +1,6 @@
 // Lecture et écriture du fichier de géométrie généré par scripts/bake.mjs.
+import { unfold } from './plis.js';
+
 const TYPES = { Float32Array, Uint32Array, Uint16Array, Uint8Array, Int16Array, Int8Array };
 
 export function parseGeometry(buffer) {
@@ -6,7 +8,10 @@ export function parseGeometry(buffer) {
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
   const base = 4 + size;
   const read = (node) => {
-    if (node && typeof node === 'object' && node.type in TYPES) return new TYPES[node.type](buffer, base + node.offset, node.length);
+    if (node && typeof node === 'object' && node.type in TYPES) {
+      const Kind = TYPES[node.type], wide = Kind.BYTES_PER_ELEMENT;
+      return node.pli ? new Kind(unfold(new Uint8Array(buffer, base + node.offset, node.length * wide), wide, node.pli)) : new Kind(buffer, base + node.offset, node.length);
+    }
     if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, read(v)]));
     return node;
   };
@@ -17,18 +22,20 @@ const isArray = (v) => ArrayBuffer.isView(v);
 /**
  * L'inverse de `parseGeometry` : range tous les tableaux d'un objet dans un seul bloc d'octets.
  * @param {object} tree objet dont les feuilles sont des tableaux typés ou des valeurs simples
+ * @param {(array: ArrayBufferView) => { pli: object, bytes: Uint8Array } | null} [fold] plie un tableau, ou le laisse tel quel (scripts/plis.mjs)
  * @returns {Uint8Array}
  */
-export function writeGeometry(tree) {
+export function writeGeometry(tree, fold = () => null) {
   const chunks = [];
   let offset = 0;
   const pack = (node) => {
     if (isArray(node)) {
       const ref = { type: node.constructor.name, offset, length: node.length };
       if (!(ref.type in TYPES)) throw new Error(`Type de tableau inconnu : ${ref.type}`);
-      chunks.push({ offset, bytes: new Uint8Array(node.buffer, node.byteOffset, node.byteLength) });
+      const folded = fold(node);
+      chunks.push({ offset, bytes: folded?.bytes ?? new Uint8Array(node.buffer, node.byteOffset, node.byteLength) });
       offset += Math.ceil(node.byteLength / 4) * 4;
-      return ref;
+      return folded ? { ...ref, pli: folded.pli } : ref;
     }
     if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, pack(v)]));
     return node;

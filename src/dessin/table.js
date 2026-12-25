@@ -1,6 +1,6 @@
 // La table de coupe : on y pose un dessin, on vérifie ce que l'atelier y a lu, et il devient une tenue sur le mannequin.
 import croquis from '../assets/croquis.svg?url';
-import toilesUrl from '../assets/toiles.bin?url';
+import toilesUrl from '../assets/toiles.bin?plie';
 import { loadGeometry } from '../core/geometry.js';
 import { button, h } from '../ui/dom.js';
 import { createSketch } from './calque.js';
@@ -36,7 +36,7 @@ const wordsOf = (e) => { if (e.constructor === Error) return e.message; console.
  *   `small` : téléphone, la feuille est peinte plus petite ; `onWorn` : la tenue est cousue ; `done` se tient quand elle est entière sur le mannequin
  */
 export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
-  const { geo } = studio, atelier = createAtelier(async () => ({ toiles: await loadGeometry(toilesUrl), figure: geo.body.figure, below: geo.bottoms.trousers.position }));
+  const { geo, reserve } = studio, atelier = createAtelier(async () => { const [toiles] = await Promise.all([loadGeometry(toilesUrl), reserve.fetch(['bottoms/trousers'])]); return { toiles, figure: geo.body.figure, below: geo.bottoms.trousers.position }; });
   let shown = null; // l'image dont la coupe a déjà été montrée : une retouche se tisse sans repasser sur la table lumineuse
   let source = null, drawing = null, seen = null, plan = null, cut = null, settled = null, working = false, sorting = false;
   const turns = { task: 0, sort: 0, measure: 0 }; // la dernière demande de chaque sorte compte seule

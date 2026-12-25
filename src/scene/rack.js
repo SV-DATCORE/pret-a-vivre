@@ -2,7 +2,7 @@
 import { CanvasTexture, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { BONES, BONE_INDEX as B } from '../body/skeleton.js';
 import { applyWeave } from '../garment/tailoring.js';
-import { collarTone, paintBase, weaveTexture } from '../garment/fabric.js';
+import { collarTone, paintBase, SIZE, weaveTexture } from '../garment/fabric.js';
 import { createCollarMaterial, createMaterial, createUniforms, place } from '../garment/garment.js';
 import { resolveDesign, resolvePlacements } from '../garment/design.js';
 import { layoutOf, MODELS } from '../garment/models.js';
@@ -79,7 +79,11 @@ export function createDisplay(shot, renderer) {
   };
 }
 
-export function createRack(props, renderer, shots, examples, sheet) {
+/**
+ * @param {((design: object) => Promise<object>) & { release: () => void }} cut le vêtement figé (`snapshot`) dans la coupe d'une tenue ; `release` : il n'en faudra plus
+ * @param {{ id: string, design: object, logo: object }[]} examples
+ */
+export function createRack(props, renderer, cut, examples) {
   const root = new Group(), width = RACK.gap * examples.length + 0.25;
   root.position.set(RACK.x, 0, RACK.z);
   const bar = new Mesh(new CylinderGeometry(0.016, 0.016, width + 0.24, 24).rotateZ(Math.PI / 2), look('laiton', { vertexColors: false }));
@@ -89,29 +93,45 @@ export function createRack(props, renderer, shots, examples, sheet) {
   root.add(bar, ...posts, ...feet);
 
   const items = examples.map((example, i) => {
-    const strapless = Boolean(MODELS[example.design.type].top), sink = -BAR + RACK.lift - (strapless ? DROP : 0);
-    const pivot = new Group(), display = createDisplay(shots[cutOf(example.design)], renderer), hanger = props.group('cintre_bois', 'cintre_crochet');
+    const pivot = new Group(), hanger = props.group('cintre_bois', 'cintre_crochet');
     pivot.position.set((i - (examples.length - 1) / 2) * RACK.gap, BAR, 0);
     hanger.position.set(0, -HANGER, 0); hanger.scale.set(0.86, 1, 1);
+    pivot.add(hanger);
+    pivot.visible = false;
+    root.add(pivot);
+    return { example, pivot, display: null, swing: 0, speed: 0, turn: 0 };
+  });
+  /** Pose une tenue figée sur son cintre. */
+  function hang({ design, id }, pivot, shot) {
+    const display = createDisplay(shot, renderer), strapless = Boolean(MODELS[design.type].top), sink = -BAR + RACK.lift - (strapless ? DROP : 0);
     display.root.position.set(0, sink, strapless ? 0 : 0.012);
     if (strapless) {
-      const ribbon = new MeshPhysicalMaterial({ color: hexOf(example.design.second), roughness: 0.42, sheen: 0.6, side: DoubleSide });
+      const ribbon = new MeshPhysicalMaterial({ color: hexOf(design.second), roughness: 0.42, sheen: 0.6, side: DoubleSide });
       display.root.add(new Mesh(createStraps(display.body.geometry.attributes.position, (x) => onHanger(x) - BAR - sink), ribbon));
     }
-    pivot.add(hanger, display.root);
-    pivot.visible = false;
-    display.body.userData.example = example.id;
-    root.add(pivot);
-    return { example, pivot, display, swing: 0, speed: 0, turn: 0 };
-  });
+    display.body.userData.example = id;
+    pivot.add(display.root);
+    return display;
+  }
+  // Les tenues se chargent, se drapent et s'accrochent une à une : on n'attend jamais les six, et l'écran ne se fige pas.
+  async function dress() {
+    const sheet = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
+    for (const item of items.filter(({ pivot }) => !pivot.visible)) {
+      const { example, pivot } = item;
+      item.display ??= hang(example, pivot, await cut(example.design));
+      await item.display.wear(example.design, example.logo, sheet);
+      pivot.visible = true; item.speed = 1.1;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    cut.release();
+  }
   let hovered = null, ready = null;
   return {
-    root, items, hit: items.map((i) => i.display.body),
-    // Habille les tenues une à une, pour ne jamais figer l'écran.
-    prepare(onStep) {
-      ready ??= (async () => { for (const item of items) { await item.display.wear(item.example.design, item.example.logo, sheet); item.pivot.visible = true; item.speed = 1.1; onStep?.(); await new Promise((r) => setTimeout(r, 30)); } })().catch((e) => { ready = null; throw e; });
-      return ready;
-    },
+    root, items,
+    /** Tenues qu'on peut désigner : celles qui sont accrochées. */
+    get hit() { return items.filter(({ pivot }) => pivot.visible).map((i) => i.display.body); },
+    /** Accroche les tenues, à la première visite. Un échec se retente à la suivante. */
+    prepare: () => (ready ??= dress().catch((e) => { ready = null; throw e; })),
     hover(id) { if (id === hovered) return; hovered = id; items.filter((i) => i.example.id === id).forEach((i) => { i.speed += 0.9; }); },
     update(dt) {
       items.forEach((item) => {

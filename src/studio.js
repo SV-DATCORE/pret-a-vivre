@@ -1,98 +1,47 @@
 // Le studio : assemble la scène, suit l'état de l'application et joue chaque transition.
-import { Scene, Vector3 } from 'three';
-import { parseClips } from './body/clips.js';
-import { createMannequin } from './body/mannequin.js';
-import { createDirector } from './body/motion.js';
+import { Vector3 } from 'three';
 import { PARADE, PASSAGES } from './collection.js';
 import { hexOf } from './config.js';
 import { loadGeometry } from './core/geometry.js';
 import { createRenderer } from './core/renderer.js';
 import { clamp, lerp } from './core/sdf.js';
-import { createTimeline, damp } from './core/tween.js';
-import { setWeaves, SIZE } from './garment/fabric.js';
-import { createGarment } from './garment/garment.js';
+import { damp } from './core/tween.js';
+import { weaveTexture } from './garment/fabric.js';
 import { prepareLogo } from './logo/pipeline.js';
-import { createLogoBaker } from './logo/threads.js';
-import { createRig } from './scene/camera.js';
-import { createHoop, HOOP } from './scene/hoop.js';
-import { loadLight } from './scene/lumiere.js';
+import { HOOP } from './scene/hoop.js';
 import { createDark } from './scene/noir.js';
 import { createPetals } from './scene/petales.js';
-import { loadProps } from './scene/props.js';
-import { createRack, cutOf, RACK, snapshot } from './scene/rack.js';
-import { createRunway } from './scene/runway.js';
-import { createStage } from './scene/stage.js';
-import { createWeaver } from './scene/weaver.js';
-import { createImported } from './studio/importees.js';
+import { RACK } from './scene/rack.js';
 import { createTailor } from './studio/epingles.js';
-import { createDressing, createLeft, createPatience, isFetching } from './studio/rayons.js';
+import { build } from './studio/montage.js';
 import { createParade } from './studio/parade.js';
+import { createLeft, createPatience, isFetching } from './studio/rayons.js';
+import { culprit } from './studio/reserve.js';
 import { createRevers } from './studio/revers.js';
 import { createPicker } from './studio/pick.js';
 import { createShow } from './studio/show.js';
 import { createCasting, createRecast } from './studio/silhouettes.js';
+import { createStock } from './studio/stock.js';
 import { createFabrics, lined } from './studio/tissus.js';
 import { createPins } from './studio/pins.js';
 import { createWardrobe } from './studio/wardrobe.js';
-import geometryUrl from './assets/geometrie.bin?url';
-import motionUrl from './assets/mouvements.bin?url';
-import trimsUrl from './assets/passementerie/pieces.bin?url';
+import trimsUrl from './assets/passementerie/pieces.bin?plie';
 
 const named = (files) => Object.fromEntries(Object.entries(files).map(([path, url]) => [path.match(/([^/]+)\.bin$/)[1], url]));
-const DRESSING = named(import.meta.glob('./assets/vestiaire/*.bin', { query: '?url', import: 'default', eager: true }));
-const TILES = named(import.meta.glob('./assets/tissus/*.bin', { query: '?url', import: 'default', eager: true })), DROPS = named(import.meta.glob('./assets/tombes/*.bin', { query: '?url', import: 'default', eager: true }));
-const TYPES = [...new Set(PASSAGES.map((e) => e.design.type))], PARTS = ['corps', 'second', 'manches', 'bas', 'surtout'];
+const TILES = named(import.meta.glob('./assets/tissus/*.bin', { query: '?plie', import: 'default', eager: true })), DROPS = named(import.meta.glob('./assets/tombes/*.bin', { query: '?plie', import: 'default', eager: true }));
+const PARTS = ['corps', 'second', 'manches', 'bas', 'surtout'];
 const CUT = 9; // secondes que la caméra croit avoir passées : assez pour être déjà en place
 const tick = () => new Promise((r) => setTimeout(r, 0));
-// Une pièce à la fois, avec une respiration entre deux : l'écran continue de vivre pendant le montage.
-const each = async (make, pause) => { const made = []; for (const t of TYPES) { made.push([t, await make(t)]); await pause(); } return Object.fromEntries(made); };
-// Pour les longs calculs : ne s'arrête que si la tranche a déjà pris une bonne part d'image.
-const SLICE = 7, slices = (pause) => { let since = performance.now(); return async () => { if (performance.now() - since < SLICE) return; await pause(); since = performance.now(); }; };
-const fetchBuffer = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`Un fichier du studio est introuvable (${r.status}).`); return r.arrayBuffer(); };
 
-async function build({ renderer, emit, pause }) {
-  const scene = new Scene(), timeline = createTimeline(), rig = createRig();
-  const [geo, motion, props, sky] = await Promise.all([loadGeometry(geometryUrl), fetchBuffer(motionUrl), loadProps(), loadLight()]);
-  emit('progress', 0.45); await pause();
-  setWeaves(geo.weaves);
-  const clips = parseClips(motion), mannequin = createMannequin(geo);
-  await pause();
-  const garments = await each((t) => createGarment(t, geo.garments[t], mannequin), pause);
-  // Les modèles absents du portant sont préparés à leur premier essayage.
-  const open = (type) => Object.defineProperty(garments, type, { configurable: true, enumerable: false, get() {
-    const garment = createGarment(type, geo.garments[type], mannequin);
-    scene.add(garment.group);
-    Object.defineProperty(garments, type, { configurable: true, value: garment, enumerable: true });
-    return garment;
-  } });
-  Object.keys(geo.garments).filter((type) => !garments[type]).forEach(open);
-  const { tops, drapes, vestes } = createDressing({ files: DRESSING, load: loadGeometry, geo, garments, open, dress(type, part) {
-    const piece = createGarment(type, part, mannequin);
-    piece.setVisible(false); scene.add(piece.group);
-    return piece;
-  } });
-  emit('progress', 0.65); await pause();
-  const shots = {};
-  for (const { design } of PASSAGES) { if (shots[cutOf(design)]) continue; shots[cutOf(design)] = await snapshot(garments[design.type], mannequin, design, slices(pause)); await pause(); }
-  emit('progress', 0.85); await pause();
-  const sheet = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
-  const stage = createStage(scene, renderer, props, sky); await pause();
-  const runway = createRunway(props), hoop = createHoop(props); await pause();
-  const rack = createRack(props, renderer, shots, PASSAGES, sheet); await pause();
-  scene.add(mannequin.root, ...TYPES.map((t) => garments[t].group), runway.root, hoop.root, rack.root);
-  TYPES.forEach((t) => garments[t].setVisible(false));
-  return { renderer, scene, timeline, rig, geo, clips, props, mannequin, garments, tops, drapes, vestes, imported: createImported({ geo, garments, open }), stage, runway, hoop, rack, director: createDirector(clips), weaver: createWeaver(scene, timeline), baker: createLogoBaker(renderer) };
-}
-
-/** @param {{ renderer?: object, pause?: () => Promise<void> }} options `pause` : attente entre deux étapes du montage */
-export async function createStudio({ canvas, store, emit, calm = false, renderer: shared, pause = tick }) {
-  const parts = await build({ renderer: shared ?? createRenderer(canvas), emit, pause });
-  const { renderer, scene, timeline, rig, mannequin, stage, hoop, rack, runway } = parts;
+/** @param {{ renderer?: object, stock?: object, pause?: () => Promise<void> }} options `stock` : fichiers de l'atelier, peut-être déjà en route (studio/stock.js) ; `pause` : attente entre deux étapes du montage */
+export async function createStudio({ canvas, store, emit, calm = false, renderer: shared, stock = createStock(), pause = tick }) {
+  const parts = await build({ renderer: shared ?? createRenderer(canvas), stock, design: store.get().design, emit, pause });
+  const { renderer, scene, timeline, rig, mannequin, stage, hoop, rack, runway, arrivals } = parts;
   // `override` : tenue prêtée à un export, sans toucher à la création en cours.
   // `wings` : étape encore à l'écran quand la salle s'éteint pour le grand défilé.
   let override = null, wings = null, boost = false, size = { w: 1, h: 1 }, focus = null;
   let parade = null, lumineuse = null, cut = null, played = Promise.resolve(true); // la table lumineuse, chargée avec le premier dessin ; de quoi y tailler la dernière tenue dessinée ; la scène en cours
-  const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), left = createLeft(store), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
+  const asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(arrivals.lacks, parts.first, (design) => design === store.get().design), left = createLeft(store), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
   const wardrobe = createWardrobe({
     ...parts, emit, calm, look,
     onMissing(e, part, kind) { emit('error', e); store.dispatch('refuse', part, kind, part === 'bottom' ? wardrobe.bottom : wardrobe.over, wardrobe.port, left.all); },
@@ -116,7 +65,11 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   const subject = (step) => ({ logo: [HOOP.x, 1.2, HOOP.z], accueil: [HOOP.x, 1.2, HOOP.z], exemples: [RACK.x, 1, RACK.z] }[step] ?? [root.position.x, 0.95, root.position.z]);
   parade = createParade({
     show, wardrobe, stage, mannequin, dark, emit, calm, base: store.get, petals: calm ? { start() {}, stop() {}, update() {} } : petals,
-    prepare: () => Promise.all(PASSAGES.map((p) => prepareLogo(p.logo).catch(() => null))),
+    // Les pièces du passage d'abord ; celles des suivants arrivent pendant qu'il défile.
+    async prepare({ design }) {
+      await Promise.all([arrivals.open(design).catch(report), ...PASSAGES.map((p) => prepareLogo(p.logo).catch(() => null))]);
+      PASSAGES.reduce((before, p) => before.then(() => arrivals.open(p.design)), Promise.resolve()).catch(() => { /* redemandé au tour de ce passage */ });
+    },
     // Si le visiteur avait tourné la vue, elle repart droite : sinon le premier cadrage serait ignoré.
     refit() { rig.to(rig.shot); show.update(0); root.updateMatrixWorld(true); wardrobe.reset(); light.set(...subject(store.get().step)); rig.cut(rig.shot); rig.update(CUT, root.position); },
   });
@@ -131,7 +84,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     lumineuse?.stop(); rig.track(null);
     if (step === PARADE) { wings = from; parade.start(from === 'accueil'); return; }
     if (from === PARADE) { const left = parade.leave().finally(() => { if (parting === left) parting = null; }); parting = left; }
-    if (parting) { await parting; if (store.get().step !== step) return; }
+    if (parting) { await parting; catchUp(); if (store.get().step !== step) return; }
     const shot = { logo: 'logo', exemples: 'exemples', tenue: 'tenue', defile: 'tenue', accueil: 'accueil' }[step];
     if (from === PARADE) { rig.cut(shot); rig.update(CUT, root.position); } else rig.to(shot, { speed: 2 });
     // Replacer la bobine avant que le fil commence à rejoindre la tenue.
@@ -144,13 +97,22 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     else if (from === 'logo') await wardrobe.fly();
     else if (from === 'exemples') { wardrobe.swap(); await wardrobe.weave(1.9); }
   }
-  // Un haut du vestiaire se charge à son premier choix ; en attendant, la tenue portée reste sur le mannequin.
-  function fetchTop(type) {
-    tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type, wardrobe.port, left.all); });
+  // Une pièce se charge à son premier choix ; en attendant, la tenue portée reste sur le mannequin.
+  let awaited = null;
+  function fetchLook(design) {
+    if (awaited === design) return;
+    awaited = design;
+    const { worn } = patient, mine = () => store.get().design === design && !override && !parade.look; // plateau prêté : `catchUp` reprend au retour
+    arrivals.open(design).finally(() => { if (awaited === design) awaited = null; }).then(() => { if (mine()) redesign(store.get(), { ...store.get(), design: worn }); }).catch((e) => {
+      const part = mine() && culprit(design, worn, e.part);
+      if (part) { report(e); store.dispatch('refuse', part, design[part], worn[part], wardrobe.port, left.all); }
+    });
   }
+  /** Le plateau est rendu : si la création du visiteur attend encore une pièce, on la redemande. */
+  const catchUp = () => { const { design } = store.get(); if (arrivals.lacks(design)) fetchLook(design); };
   function redesign(state, before) {
     lumineuse?.stop();
-    if (tops.has(state.design.type) && !tops.get(state.design.type)) { fetchTop(state.design.type); return; }
+    if (arrivals.lacks(state.design)) { fetchLook(state.design); return; }
     // Une tenue importée ancienne renvoie à une plus récente : c'est la pièce portée qui compte, pas son nom.
     const { design, step } = state, changedType = parts.garments[design.type] !== wardrobe.garment, part = PARTS.find((k) => design[k] !== before.design[k]);
     if (changedType && wardrobe.dressed) wardrobe.swap();
@@ -211,14 +173,37 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     stage.animate(calm ? 0 : dt, step, runway.open, rig.camera, rig.camera.aspect);
   }
 
+  /** Prépare les matières de `seen` sans figer l'écran : la carte graphique les traduit de son côté. @param {object} seen */
+  const compile = (seen) => {
+    const { visible } = seen; seen.visible = true;
+    const ready = renderer.compileAsync({ traverse: (visit) => seen.traverseVisible(visit), traverseVisible() { /* les lampes sont celles de la scène */ } }, rig.camera, scene);
+    seen.visible = visible;
+    return ready;
+  };
+  /** Ce que montre la première image de l'atelier : ni le tambour ni le portant. */
+  async function prime() {
+    const { garment } = wardrobe, away = [hoop.root, rack.root];
+    away.forEach((o) => { o.visible = false; }); garment.setVisible(true);
+    const ready = compile(scene);
+    away.forEach((o) => { o.visible = true; }); garment.setVisible(wardrobe.dressed);
+    await ready;
+  }
+  let finishing = null;
+  /** Ce dont on pouvait se passer pour ouvrir : la trame du tambour et les reliefs des outils. Un visiteur qui économise ses données garde des outils lisses. */
+  async function finish() {
+    await stock.reserve.fetch(['weaves/popeline']); hoop.setWeave(weaveTexture('popeline')); await compile(hoop.root);
+    if (!navigator.connection?.saveData) await parts.props.engrave(stock.reliefs);
+  }
+
   store.subscribe(react);
   mannequin.setFinish(store.get().mannequin);
   // Création reprise ou reçue avant le montage : sa salle et son corps ne sont plus un changement, on les pose ici.
   stage.setMood(store.get().set); recast.to(store.get().silhouette);
-  if (tops.has(store.get().design.type)) fetchTop(store.get().design.type);
+  catchUp();
   wardrobe.refreshDesign();
   show.update(0.016); wardrobe.reset();
   rig.cut('accueil');
+  await prime();
   emit('progress', 1);
 
   // Une attitude prise d'un coup : le tissu repart de sa place sur elle. En la rattrapant depuis l'ancienne, il traverserait les jambes.
@@ -232,7 +217,9 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     /** Le corps choisi se charge encore : celui de l'écran est le précédent. */
     get recasting() { return recast.busy; },
     /** Une pièce choisie se charge encore : la tenue de l'écran est la précédente. */
-    get fetching() { const { design } = asked(); return isFetching(parts, design) || fabrics.waits(design); },
+    get fetching() { const { design } = asked(); return arrivals.lacks(design) || isFetching(parts, design) || fabrics.waits(design); },
+    /** Va chercher ce qui n'était pas nécessaire pour ouvrir. À appeler une fois l'atelier à l'écran. @returns {Promise<void>} */
+    finish: () => (finishing ??= finish().catch((e) => { finishing = null; throw e; })),
     /** Salle affichée : celle du passage pendant le grand défilé, celle du visiteur sinon. */
     get decor() { return parade.look?.set ?? store.get().set; },
     /**
@@ -240,8 +227,10 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
      * @param {{ geo: object, model: object, bas: object|null }} piece @param {{ plat: object, view: HTMLCanvasElement, mask: Uint8Array, wide: number, play: boolean }} [dessin] de quoi la tailler sur la table lumineuse ; `play` : la montrer tout de suite
      * @returns {Promise<boolean>} tenue quand la tenue est entière sur le mannequin
      */
-    wearDrawing(piece, dessin = null) {
-      const design = parts.imported.add(piece);
+    async wearDrawing(piece, dessin = null) {
+      const design = parts.imported.add(piece), next = { ...store.get().design, ...design };
+      if (arrivals.lacks(next)) await arrivals.open(next).catch(() => { /* `redesign` redemande la pièce, et dit si elle manque */ });
+      parts.imported.keep(design.type, arrivals.lacks(next) ? wardrobe.garment : null);
       cut = dessin && { ...dessin, type: design.type }; played = Promise.resolve(true);
       store.dispatch('setDesign', design);
       return played;
@@ -268,7 +257,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
       const before = { x: root.position.x, z: root.position.z, dressed: wardrobe.dressed };
       revers.reset(); override = { ...store.get(), ...next };
       dark.mesh.visible = false; // la salle peut finir de se rallumer après le défilé
-      try { await tops.open(asked().design.type); await fabrics.open(asked().design); await wardrobe.wear(); return await work(); } finally {
+      try { await arrivals.open(asked().design); await fabrics.open(asked().design); await wardrobe.wear(); return await work(); } finally {
         override = null;
         // Le plateau est toujours remis en place, même si le logo ne se recharge pas.
         await wardrobe.wear().catch(report);
@@ -277,6 +266,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
         show.perform(step === 'defile' ? animation : 'poser', step === 'defile');
         repose();
         if (!before.dressed) wardrobe.hide();
+        catchUp();
       }
     },
   };

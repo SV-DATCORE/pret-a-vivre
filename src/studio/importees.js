@@ -11,7 +11,7 @@ const KEPT = 3;
 export function createImported({ geo, garments, open }) {
   let made = 0, kept = [];
   // Seule la dernière reste sur la carte graphique ; les autres sont refaites si « Annuler » les rappelle.
-  const fold = (type) => { const own = Object.getOwnPropertyDescriptor(garments, type); if (own && 'value' in own) { own.value.dispose(); open(type); } };
+  const fold = (type, worn) => { const own = Object.getOwnPropertyDescriptor(garments, type); if (own && 'value' in own && own.value !== worn) { own.value.dispose(); open(type); } };
   function retire(type, to) {
     forward(type, to);
     Object.defineProperty(geo.garments, type, { configurable: true, enumerable: false, get: () => geo.garments[to] });
@@ -19,16 +19,19 @@ export function createImported({ geo, garments, open }) {
   }
   return {
     /**
-     * Range une tenue cousue. À porter aussitôt : la précédente est repliée.
+     * Range une tenue cousue. Les précédentes restent là jusqu'à `keep`.
      * @param {{ geo: object, model: object, bas: object|null }} piece @returns {object} changements à faire dans la création
      */
     add(piece) {
       const type = `dessin-${++made}`;
       enroll(type, piece.model); geo.garments[type] = piece.geo; open(type);
-      kept.forEach(fold);
+      return designOf(type, piece.model, piece.bas);
+    },
+    /** Juste avant de porter cette tenue : les précédentes sont repliées. @param {string} type @param {object|null} [worn] vêtement à laisser en place, s'il doit rester sur le mannequin encore un moment */
+    keep(type, worn = null) {
+      kept.forEach((old) => fold(old, worn));
       kept = [...kept, type];
       while (kept.length > KEPT) { const [oldest, next] = kept; retire(oldest, next); kept = kept.slice(1); }
-      return designOf(type, piece.model, piece.bas);
     },
   };
 }

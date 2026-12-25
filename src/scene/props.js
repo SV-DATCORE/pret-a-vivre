@@ -1,9 +1,8 @@
 // Outils de couture géants (src/assets/accessoires.glb, façonnés et cuits dans Blender par tools/outils).
-import { BufferAttribute, Color, Group, Mesh } from 'three';
+import { BufferAttribute, Color, Group, ImageBitmapLoader, Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import url from '../assets/accessoires.glb?url';
 
 const SHARP = 8, KEPT = ['position', 'normal', 'uv', 'color'];
 let library = {};
@@ -49,8 +48,20 @@ export function gather(scene) {
   return { parts, materials };
 }
 
-export async function loadProps() {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+/** Donne leurs vrais reliefs aux outils, qui en portaient un plat : chaque image remplace la sienne dans toutes les matières. @param {Record<string, string>} urls adresse de chaque image, par nom */
+async function engrave(materials, urls) {
+  const maps = new Set(Object.values(materials).map((m) => m.normalMap).filter((map) => map && urls[map.name]));
+  const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); // comme GLTFLoader : ce sont des nombres, pas des couleurs
+  await Promise.all([...new Set([...maps].map((map) => map.name))].map(async (name) => {
+    const image = await loader.loadAsync(urls[name]);
+    // La carte graphique avait réservé un seul pixel : la place est rendue avant d'en prendre une plus grande.
+    maps.forEach((map) => { if (map.name === name) { map.dispose(); map.image = image; map.needsUpdate = true; } });
+  }));
+}
+
+/** @param {ArrayBuffer} file contenu d'accessoires.glb, sans ses gros reliefs (scripts/plier.mjs) */
+export async function loadProps(file) {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file, '');
   const { parts, materials } = gather(scene);
   library = materials;
   // Un outil peut réunir plusieurs matières : elles restent partagées tant qu'on n'en donne pas une autre.
@@ -64,7 +75,7 @@ export async function loadProps() {
   };
   const group = (...names) => new Group().add(...names.map((n) => (typeof n === 'string' ? make(n) : n)));
   return {
-    parts, make, group,
+    parts, make, group, /** @param {Record<string, string>} urls */ engrave: (urls) => engrave(materials, urls),
     spool(hex, scale = 1) {
       const thread = make('bobine_fil', look('fil', { color: hex })), g = group('bobine_bois', thread);
       g.scale.setScalar(scale);

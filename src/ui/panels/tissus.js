@@ -1,5 +1,6 @@
 // La tissuthèque : la matière de chaque pièce, choisie sur un échantillon à ses couleurs, vu au compte-fils.
-import samplesUrl from '../../assets/tissus/compte-fils.bin?url';
+import PIECES_OF from '../../assets/geometrie.bin?pieces';
+import samplesUrl from '../../assets/tissus/compte-fils.bin?plie';
 import { loadGeometry } from '../../core/geometry.js';
 import { CUT } from '../../coupon/raccord.js';
 import { boltOf, couponFill } from '../../garment/coupon.js';
@@ -24,14 +25,15 @@ export const PIECES = {
 /** @param {object} design @returns {string[]} réglages de matière que cette tenue accepte */
 export const slotsOf = (design) => SLOTS.filter((slot) => PIECES[slot].worn(design));
 
-/** Les échantillons : ceux des étoffes sont lus d'un coup à la première ouverture, les autres sont déjà là. */
-function createSamples(onReady) {
-  const own = new Map(); let bolt = null, asked = false;
+/** Les échantillons de la maison et ceux des étoffes, lus à la première ouverture du volet. @param {{ seen: () => boolean, onReady: () => void }} options `seen` : le volet est-il ouvert ? */
+function createSamples({ seen, onReady }) {
+  const own = new Map(), left = new Set([PIECES_OF.echantillons.url, samplesUrl]); let bolt = {};
+  const fetchBolt = (url) => { left.delete(url); loadGeometry(url).then((tree) => { bolt = { ...bolt, ...tree }; onReady(); }).catch(() => { left.add(url); }); };
   return (weave) => {
     if (own.has(weave)) return own.get(weave);
-    if (bolt?.[weave]) return bolt[weave];
-    try { const { data, width } = weaveTexture(weave).image; own.set(weave, reduced(data, width, SIZE)); return own.get(weave); } catch { /* étoffe pas encore chargée : son échantillon arrive avec les autres */ }
-    if (!asked) { asked = true; loadGeometry(samplesUrl).then((tree) => { bolt = tree; onReady(); }).catch(() => { asked = false; }); }
+    if (bolt[weave]) return bolt[weave];
+    try { const { data, width } = weaveTexture(weave).image; own.set(weave, reduced(data, width, SIZE)); return own.get(weave); } catch { /* matière pas encore chargée : son échantillon arrive avec les autres */ }
+    if (seen()) left.forEach(fetchBolt);
     return null;
   };
 }
@@ -89,7 +91,7 @@ function createOwnCloth({ store, cloth, pieceOf }) {
 export function createCloths({ store, cloth }) {
   let slot = 'tissu', grid = null, shape = '';
   const mine = createOwnCloth({ store, cloth, pieceOf: () => CUT_OF[slot] });
-  const sampleOf = createSamples(() => update(store.get()));
+  const sampleOf = createSamples({ seen: () => !root.hidden, onReady: () => update(store.get()) });
   const piece = choices({ legend: 'Pièce à couper', kind: 'bascule', options: SLOTS.map((id) => ({ id, label: '' })), onChange: (id) => { slot = id; update(store.get()); } });
   const holder = h('div', {}), detail = h('p', { class: 'aide' }), note = h('p', { class: 'aide' });
   // Une grille par liste de matières : elle ne change qu'avec le modèle.
@@ -115,5 +117,6 @@ export function createCloths({ store, cloth }) {
     note.hidden = isWhole(design.type) || slots.includes('toile') || bottomsOf(design) === 'combinaison';
   }
   note.textContent = 'Le pantalon droit et le short se taillent en sergé. Une jupe ou un pantalon souple, dans « Style », prend toutes les étoffes.';
-  return { root: h('div', { class: 'volet' }, piece.root, holder, detail, note, mine.root), update };
+  const root = h('div', { class: 'volet' }, piece.root, holder, detail, note, mine.root);
+  return { root, update };
 }

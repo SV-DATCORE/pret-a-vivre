@@ -5,6 +5,7 @@ import { isDraped } from '../garment/souples.js';
 import { bottomsOf, drapedType, trimsOf, vesteOf } from '../garment/models.js';
 import { PIECES } from '../garment/retouches.js';
 import { sculpted } from '../garment/garnitures.js';
+import { weaveOf } from '../garment/tailoring.js';
 import { enrollTrims, hasTrims } from '../garment/passementerie.js';
 import { dropName, enrollDrops, handOf } from '../garment/tombes.js';
 
@@ -43,6 +44,8 @@ export function createFabrics({ tiles, drops, trims, load, refresh, onMissing })
     const { weave } = ETOFFES[id], names = handOf({ tissu: id }) ? types.map(dropName).filter((name) => drops[name] && !there.has(drops[name])) : [];
     return [...(isFiled(id) && !hasWeave(weave) ? [[tiles[weave], (tile) => addWeave(weave, tile)]] : []), ...names.map((name) => [drops[name], (hands) => enrollDrops(name, hands)])];
   };
+  /** Cette matière peut-elle se coudre sur ces pièces dès maintenant ? D'un vêtement à l'autre, un même nom n'a pas la même trame. */
+  const worn = (id, types) => Boolean(id) && !missing(id, types).length && types.every((type) => hasWeave(weaveOf({ type, tissu: id }).weave));
   const fetchAll = (list) => Promise.all(list.map(([url, keep, said]) => fetchOnce(url, keep, said)));
   /** Les garnitures sont toutes dans un même fichier, lu à la première qu'on coud. */
   const sewn = (design) => (design.garnitures && !hasTrims() && PIECES.some((piece) => sculpted(trimsOf(design, piece))) ? [[trims, enrollTrims, NO_TRIMS]] : []);
@@ -63,10 +66,10 @@ export function createFabrics({ tiles, drops, trims, load, refresh, onMissing })
         const id = design[slot], list = missing(id, types);
         if (refused.has(slot) && refused.get(slot) !== id) refused.delete(slot);
         if (!list.length) { shown = { ...shown, [slot]: id }; continue; }
-        const worn = shown[slot] && !missing(shown[slot], types).length ? shown[slot] : 'uni'; held[slot] = worn;
+        const before = worn(shown[slot], types) ? shown[slot] : 'uni'; held[slot] = before;
         // Un échec ne se retente pas à chaque image : seulement si on la choisit de nouveau.
         if (refused.get(slot) === id || list.every(([url]) => asked.has(url))) continue;
-        fetchAll(list).then(refresh, (e) => { refused.set(slot, id); onMissing(e, slot, id, worn); });
+        fetchAll(list).then(refresh, (e) => { refused.set(slot, id); onMissing(e, slot, id, before); });
       }
       return Object.keys(held).length ? { ...look, design: { ...design, ...held } } : look;
     },

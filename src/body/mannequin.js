@@ -67,19 +67,34 @@ export function createMannequin(geo) {
     root.add(mesh);
     return mesh;
   };
-  const meshes = {
-    figure: add(geo.body.figure, body, 'corps'), hands: add(geo.body.hands, limb, 'mains'),
-    shorts: add(geo.bottoms.shorts, cloth, 'short'), trousers: add(geo.bottoms.trousers, cloth, 'pantalon'),
-    ...Object.fromEntries(Object.keys(SHOES).flatMap((kind) => Object.entries(shoes[kind]).map(([part, material]) => [`${kind}-${part}`, add(pairOf(geo.shoes[kind][part]), material, `${kind}-${part}`)]))),
+  // Le corps d'abord. Bas, souliers et ceinture s'ajoutent dès que `geo` les a : l'atelier ne charge que ce qui est porté.
+  const wardrobe = [
+    ...['shorts', 'trousers'].map((kind) => ({ key: kind, name: kind === 'shorts' ? 'short' : 'pantalon', material: cloth, part: () => geo.bottoms[kind] })),
+    ...Object.keys(SHOES).flatMap((kind) => Object.entries(shoes[kind]).map(([part, material]) => ({ key: `${kind}-${part}`, material, part: () => geo.shoes[kind] && pairOf(geo.shoes[kind][part]) }))),
     // Le pied que l'escarpin laisse voir : de la matière du mannequin, jamais cachée.
-    ...Object.fromEntries(Object.keys(SHOES).filter((kind) => geo.shoes[kind].foot).map((kind) => [`${kind}-pied`, add(pairOf(geo.shoes[kind].foot), limb, `${kind}-pied`)])),
-    ...Object.fromEntries(Object.keys(BELT).map((part) => [`ceinture-${part}`, add(beltPart(geo.belt[part]), belt[part], `ceinture-${part}`)])),
+    ...Object.keys(SHOES).map((kind) => ({ key: `${kind}-pied`, material: limb, part: () => geo.shoes[kind]?.foot && pairOf(geo.shoes[kind].foot) })),
+    ...Object.keys(BELT).map((part) => ({ key: `ceinture-${part}`, material: belt[part], part: () => geo.belt && beltPart(geo.belt[part]) })),
+  ];
+  const meshes = { figure: add(geo.body.figure, body, 'corps'), hands: add(geo.body.hands, limb, 'mains') };
+  let belts = [], silhouette = PLAIN;
+  const refit = (mesh) => { const worn = silhouette.worn(sources.get(mesh)); redraw(mesh, 'position', worn.position); redraw(mesh, 'normal', worn.normal); };
+  /** Monte les pièces arrivées depuis la dernière fois, à la taille du corps du moment. Aucune ne se montre avant d'être portée. */
+  const grow = () => {
+    for (const { key, name = key, material, part } of wardrobe) {
+      const piece = meshes[key] ? null : part();
+      if (!piece) continue;
+      meshes[key] = add(piece, material, name); meshes[key].visible = false;
+      if (silhouette !== PLAIN) refit(meshes[key]);
+    }
+    if (!belts.length && geo.belt) belts = Object.keys(BELT).map((part) => { const { geometry } = meshes[`ceinture-${part}`], whole = geometry.index; return { geometry, whole, front: new BufferAttribute(beltFront(geo.belt[part], whole.array), 1) }; });
   };
-  const belts = Object.keys(BELT).map((part) => { const { geometry } = meshes[`ceinture-${part}`], whole = geometry.index; return { geometry, whole, front: new BufferAttribute(beltFront(geometry.attributes.position.array, whole.array), 1) }; });
+  grow();
   // Montre ou cache toutes les pièces d'un accessoire.
   const wear = (accessory, on) => Object.entries(meshes).forEach(([name, mesh]) => { if (name.startsWith(`${accessory}-`)) mesh.visible = on; });
   const wearShoes = (kind) => Object.keys(SHOES).forEach((name) => wear(name, name === kind));
-  wearShoes('tennis'); wear('ceinture', false);
+  const wearLegs = (kind) => ['shorts', 'trousers'].forEach((name) => { if (meshes[name]) meshes[name].visible = name === kind; });
+  [meshes.shorts, meshes.trousers].forEach((m) => { if (m) m.visible = true; });
+  wearShoes('tennis');
 
   // Rotule du poignet : elle comble le jour entre le bras et la main quand le poignet plie.
   // Un vrai poignet est plus large que haut : la rotule aussi.
@@ -89,7 +104,7 @@ export function createMannequin(geo) {
   root.add(stand.root);
   const hipsRest = new Vector3(...restPos('hips'));
   const points = CONTACTS.map(() => new Vector3()), contacts = CONTACTS.map(({ bone }) => ({ bone, local: new Vector3() }));
-  let last = null, silhouette = PLAIN;
+  let last = null;
   const turn = new Quaternion(), chain = new Quaternion();
 
   const place = () => {
@@ -110,7 +125,7 @@ export function createMannequin(geo) {
     if (next === silhouette) return;
     silhouette = next; last = null;
     place();
-    sources.forEach((part, mesh) => { const worn = silhouette.worn(part); redraw(mesh, 'position', worn.position); redraw(mesh, 'normal', worn.normal); });
+    sources.forEach((_, mesh) => refit(mesh));
   };
   // Bras décollés d'un buste plus large, cuisses écartées de ce qu'il faut ; la semelle, elle, reste à plat.
   const spread = () => {
@@ -149,7 +164,7 @@ export function createMannequin(geo) {
   };
 
   return {
-    root, bones, skeleton, meshes, stand, apply, setSilhouette, get silhouette() { return silhouette; }, /** La peau au repos, sur la silhouette du moment. */ get skin() { return silhouette.worn(geo.body.figure).position; }, materials: { body, limb, shoes, belt, cloth }, setFinish: surface.setFinish,
+    root, bones, skeleton, meshes, stand, apply, grow, setSilhouette, get silhouette() { return silhouette; }, /** La peau au repos, sur la silhouette du moment. */ get skin() { return silhouette.worn(geo.body.figure).position; }, materials: { body, limb, shoes, belt, cloth }, setFinish: surface.setFinish,
     setBottoms(kind, design = { type: kind === 'shorts' ? 'maillot' : 'chemise' }) {
       const { hem, crop, sleeve: covered, cuff, shut, scoop, open, skirt, legs: below, waist, top, wide, socks: worn } = coverOf(design);
       wear('ceinture', design.port === 'rentre');
@@ -157,8 +172,7 @@ export function createMannequin(geo) {
       const whole = kind === 'combinaison' ? design.corps : null;
       dressBelt(belt, whole);
       if (design.bas) belt.passants.color.set(whole ?? design.bas);
-      meshes.shorts.visible = kind === 'shorts';
-      meshes.trousers.visible = kind === 'trousers';
+      wearLegs(kind);
       trousersOn.value = kind === 'trousers' ? 1 : 0;
       cloth.roughness = kind === 'trousers' ? 0.87 : 0.84;
       cloth.sheenColor.copy(cloth.color).lerp(white, 0.18);
@@ -173,12 +187,12 @@ export function createMannequin(geo) {
       uniforms.uSockOn.value = worn ? 1 : 0;
     },
     /** Le bas cousu au corps, pantalon droit ou short, à sa place au repos ; `null` si la tenue n'en a pas. */
-    get legwear() { const mesh = [meshes.trousers, meshes.shorts].find((m) => m.visible), at = mesh?.geometry.attributes; return at ? { name: mesh.name, position: at.position.array, skinIndex: at.skinIndex.array, skinWeight: at.skinWeight.array } : null; },
+    get legwear() { const mesh = [meshes.trousers, meshes.shorts].find((m) => m?.visible), at = mesh?.geometry.attributes; return at ? { name: mesh.name, position: at.position.array, skinIndex: at.skinIndex.array, skinWeight: at.skinWeight.array } : null; },
     setSocks(color) { uniforms.uSock.value.set(color); },
     // Corps nu sur son socle : plus rien n'est caché.
     undress() {
       wear('ceinture', false);
-      [meshes.shorts, meshes.trousers].forEach((m) => { m.visible = false; });
+      wearLegs(null);
       Object.assign(uniforms.uBare, { value: 9 }); uniforms.uSleeve.value = 0; uniforms.uCuff.value = 0; uniforms.uShut.value = 0; uniforms.uCrop.value = 0; uniforms.uSockOn.value = 0; uniforms.uReveal.value = 0;
     },
     // Hauteur déjà tissée : le corps se cache sous le tissu au même rythme.

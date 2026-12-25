@@ -83,7 +83,8 @@
   <div class="voile" id="voile" aria-hidden="true"></div>
   <div class="rideau" id="rideau" role="status">
     <p class="voix" id="couture-texte">On enfile l’aiguille…</p>
-    <div class="couture" id="couture"><i></i></div>
+    <div class="couture" id="couture" role="progressbar" aria-label="Ouverture de l’atelier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <p class="couture-part" id="couture-part" aria-hidden="true"></p>
     <button type="button" class="bouton clair" onclick="location.reload()">Recharger la page</button>
   </div>
   <div class="avis" id="avis" role="alert" hidden></div>
