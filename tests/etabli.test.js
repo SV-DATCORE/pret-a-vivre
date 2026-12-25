@@ -71,7 +71,7 @@ describe('les mesures au curseur', () => {
     const history = createHistory({ store, now: () => 0 }), alone = { haut: (d) => d, bas: drapedDesign }; let asked = null;
     // Le tailleur recoupe à chaque pas, comme sur une machine rapide.
     const tailor = { subscribe() {}, get pulling() { return Boolean(asked); }, slide(piece, field, v) { asked = [piece, field, v]; store.dispatch('retouch', piece, { [field]: v }); }, drop: vi.fn(() => { asked = null; }) };
-    const bench = createBench({ store, studio: { tailor, renderer: { domElement: page.canvas }, rig: { to() {}, steady() {} } }, view: () => ({ history, setMode() {} }), hold: async (work) => work(), idle: () => false, photo: async () => null, notify() {}, host: page.body });
+    const bench = createBench({ store, studio: { tailor, renderer: { domElement: page.canvas }, rig: { to() {}, steady() {} } }, view: () => ({ history, setMode() {} }), hold: async (work) => work(), idle: () => false, vestiaire: { items: [], current: { page: null, version: null }, subscribe() {}, markOf: () => null }, carnet: { open() {} }, notify() {}, host: page.body });
     page.body.append(bench.root); store.subscribe((s, b) => bench.update(s, b)); bench.update(store.get());
     const slider = (id) => page.body.find(id), slide = (input, ...values) => values.forEach((v) => { input.value = String(v); input.fire('input'); });
     return { store, history, tailor, slider, slide, value: (piece, field) => valueOf(alone[piece](store.get().design), field) };
@@ -97,10 +97,6 @@ describe('les mesures au curseur', () => {
     expect(top.getAttribute('aria-label')).not.toBe(skirt.getAttribute('aria-label')); expect(top.getAttribute('aria-label')).toMatch(/^Longueur, /);
     slide(top, -6); top.fire('change'); const back = page.body.find((n) => n.tag === 'button' && n.textContent === 'Coupe d’origine' && n.offsetParent);
     back.focus(); back.click(); expect(value('haut', 'long')).toBe(0); expect(back.hidden).toBe(true); expect(document.activeElement).toBe(top);
-  });
-  it('« Tout enlever » rend le clavier au premier choix', () => {
-    const { store } = setup(); store.dispatch('set', { outil: 'finitions' }); store.dispatch('trim', 'haut', { ourlet: 'volant' });
-    const bare = page.body.find('Tout enlever'); bare.focus(); bare.click(); expect(store.get().design.garnitures?.haut ?? {}).toEqual({}); expect(document.activeElement.checked).toBe(true); expect(document.activeElement.offsetParent).not.toBeNull();
   });
 });
 

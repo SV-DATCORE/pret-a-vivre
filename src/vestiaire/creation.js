@@ -7,16 +7,18 @@ import { wrapAngle, ZONES } from '../garment/design.js';
 import { couponOf, WIDTH } from '../garment/coupon.js';
 import { PATTERNS } from '../garment/fabric.js';
 import { isDraped } from '../garment/souples.js';
-import { isVeste, MODELS, PORTS, retouchable, trimmable, tucks } from '../garment/models.js';
+import { isImported, isVeste, isWhole, MODELS, PORTS, retouchable, trimmable, tucks } from '../garment/models.js';
 import { trimmed } from '../garment/garnitures.js';
 import { PIECES, within } from '../garment/retouches.js';
 import { ETOFFES } from '../garment/etoffes.js';
 import { FITS, TRIMS, WEAVES } from '../garment/tailoring.js';
 import { clamp } from '../core/sdf.js';
 import { actions, INITIAL } from '../state.js';
+import { PATRONS } from '../dessin/patron.js';
 import { KEPT } from '../vue/historique.js';
+import { isDrawn } from './patron.js';
 
-const SHEETS = [HAUT.name, ROBE.name], FREE = /^libre-[1-9]\d{0,2}$/, HEX = /^#[0-9a-f]{6}$/i, BOLT = /^[0-9a-z]{8,14}$/;
+const SHEETS = [HAUT.name, ROBE.name, ...Object.values(PATRONS).map((p) => p.layout.name)], FREE = /^libre-[1-9]\d{0,2}$/, HEX = /^#[0-9a-f]{6}$/i, BOLT = /^[0-9a-z]{8,14}$/;
 const LONGEST_TEXT = 40, MOST_ZONES = 24, REACH = [-1, 3], SPREAD = [0.005, 0.5];
 export const LONGEST_NAME = 40;
 
@@ -36,8 +38,8 @@ const ROOM = { mannequin: listed(MANNEQUINS), silhouette: listed(SILHOUETTES), s
 const readAll = (rules, raw, base) => Object.fromEntries(Object.entries(rules).map(([key, fine]) => [key, fine(raw[key]) ? raw[key] : base[key]]).filter(([, v]) => v !== undefined));
 const words = (v, most) => (typeof v === 'string' ? v.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, most) : '');
 
-/** Une pièce que l'atelier sait recoudre seul. Une tenue importée (`imported`) dépend d'un fichier que rien ne garde encore. */
-export const portable = (type) => among(MODELS)(type) && !MODELS[type].imported;
+/** Une pièce que l'atelier sait remettre sur le mannequin : une des siennes, ou une tenue dessinée dont la fiche est inscrite (patron.js). */
+export const portable = (type) => among(MODELS)(type) && (!isImported(type) || isDrawn(type));
 
 /** Les retouches, dans les bornes de chaque pièce. L'ourlet d'un haut rentré est gardé : il ressort avec lui. */
 function altered(design, raw) {
@@ -106,9 +108,9 @@ export function cleanCreation(raw) {
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 export const sameCreation = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
-/** « Robe garance », puis « Robe garance 2 » ; « Robe dans votre tissu » si elle y est coupée. @param {object} creation @param {string[]} taken noms déjà pris */
+/** « Robe garance », puis « Robe garance 2 » ; « Robe dans votre tissu » si elle y est coupée ; « Haut dessiné émeraude » s'il vient d'un dessin. @param {object} creation @param {string[]} taken noms déjà pris */
 export function nameFor({ design }, taken) {
-  const name = `${MODELS[design.type].label} ${couponOf(design) ? 'dans votre tissu' : THREADS.find((t) => t.id === design.corps).label.toLowerCase()}`;
+  const label = !isImported(design.type) ? MODELS[design.type].label : isWhole(design.type) ? 'Robe dessinée' : 'Haut dessiné', name = `${label} ${couponOf(design) ? 'dans votre tissu' : THREADS.find((t) => t.id === design.corps).label.toLowerCase()}`;
   let n = 1;
   while (taken.includes(n > 1 ? `${name} ${n}` : name)) n += 1;
   return n > 1 ? `${name} ${n}` : name;

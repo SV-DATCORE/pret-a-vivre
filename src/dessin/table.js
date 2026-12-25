@@ -3,17 +3,19 @@ import croquis from '../assets/croquis.svg?url';
 import toilesUrl from '../assets/toiles.bin?plie';
 import { loadGeometry } from '../core/geometry.js';
 import { button, h } from '../ui/dom.js';
+import { newDrawn } from '../vestiaire/patron.js';
 import { createSketch } from './calque.js';
 import { createAtelier } from './client.js';
 import { ACCEPTS, closer, openDrawing } from './image.js';
 import { createSettings } from './reglages.js';
 import { drawPlanche } from './planche.js';
+import { planOf, resorted, resumed, wishOf } from './recette.js';
 import { modelOf } from './registre.js';
 import './table.css';
 
 const SHEET = { large: 2048, small: 1024 }; // côté de la feuille teinte, en pixels
 const WORDS = {
-  lecture: 'On étudie votre dessin…', couture: 'On coupe la toile, on la monte sur le mannequin, on la teint…',
+  lecture: 'On étudie votre dessin…', reprise: 'On ressort votre dessin et vos réglages…', couture: 'On coupe la toile, on la monte sur le mannequin, on la teint…',
   vide: 'Aucun vêtement ne se détache de cette image. Essayez une vue de face, entière, sur un fond uni, ou recadrez autour de la tenue.',
   reste: 'Il ne reste plus de tissu avec ce choix : la zone est gardée.', rate: 'Rien ne se détache à cet endroit. Touchez plutôt le milieu du vêtement.',
   tri: 'L’atelier détoure la tenue…', croquis: 'Notre croquis n’a pas pu être chargé. Réessayez.', panne: 'La table de coupe a eu un accroc. Réessayez, ou choisissez une autre image.',
@@ -24,8 +26,6 @@ const HINTS = {
   detouree: 'Le fil rouge suit ce qui sera cousu. Touchez une partie oubliée pour l’ajouter, une partie en trop pour la retirer.',
 };
 const mirrored = (name) => (name.endsWith('G') ? `${name.slice(0, -1)}D` : name.endsWith('D') ? `${name.slice(0, -1)}G` : null);
-const planOf = ({ swatches, pins, bustier, manches, dos }) => ({ on: swatches.map((s) => s.on), touches: [], pins, moved: false, bustier, manches, symetrie: true, traits: true, ampleur: 1, ourlet: null, encolure: null, piece: null, verso: dos, dos: dos ? 'dessin' : 'copie' });
-const wishOf = ({ on, touches, pins, bustier, manches, symetrie, ampleur, ourlet, encolure, piece }) => ({ on, touches, pins, bustier, manches: manches && !bustier, symetrie, ampleur, ourlet, encolure, piece });
 const painted = (data, size) => { const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }); canvas.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(data, size, size), 0, 0); return canvas; };
 
 /** Nos refus sont écrits pour le visiteur. Le reste est une panne : on la note, et on le dit simplement. */
@@ -38,6 +38,7 @@ const wordsOf = (e) => { if (e.constructor === Error) return e.message; console.
 export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   const { geo, reserve } = studio, atelier = createAtelier(async () => { const [toiles] = await Promise.all([loadGeometry(toilesUrl), reserve.fetch(['bottoms/trousers'])]); return { toiles, figure: geo.body.figure, below: geo.bottoms.trousers.position }; });
   let shown = null; // l'image dont la coupe a déjà été montrée : une retouche se tisse sans repasser sur la table lumineuse
+  let laid = null, taken = {}, rear = null; // la tenue cousue avec ce qui est sur la table ; comment l'image a été lue ; l'image du dos, si elle est à part
   let source = null, drawing = null, seen = null, plan = null, cut = null, settled = null, working = false, sorting = false;
   const turns = { task: 0, sort: 0, measure: 0 }; // la dernière demande de chaque sorte compte seule
 
@@ -88,11 +89,11 @@ export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
     if (!plan.pins) return;
     try { const next = await atelier.ask('mesurer', wishOf(plan)); if (latest()) { cut = next; settings.update(plan, seen, cut); } } catch (e) { if (latest()) fail(e); }
   }
-  /** Ouvre l'image et la fait lire. Une tenue petite dans sa page est relue de plus près. @returns {Promise<object[]|null>} `null` si une autre image a été demandée entre-temps */
+  /** Ouvre l'image et la fait lire. Une tenue petite dans sa page est relue de plus près. @returns {Promise<object[]|null>} l'image, ce qu'on y a lu, et comment ; `null` si une autre image a été demandée entre-temps */
   async function studied(file, photo, current) {
     const at = async (frame, doigt) => {
       const opened = await openDrawing(file, frame), found = current() ? await atelier.ask('lire', { image: { petit: opened.petit, grand: opened.grand }, doigt }) : null;
-      return current() ? [opened, found] : null;
+      return current() ? [opened, found, { cadre: frame ?? null, doigt }] : null;
     };
     const first = await at(undefined, photo), found = first?.[1], frame = found && !found.photo ? closer(found.cadre, found.w / found.h) : null, near = frame && await at(frame, false);
     return !current() ? null : near?.[1] ? near : first;
@@ -104,19 +105,35 @@ export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   const load = (from, photo = null) => busy(WORDS.lecture, async (current) => {
     const file = from instanceof Blob ? from : await from(), read = await studied(file, photo, current);
     if (!read) return;
-    const [opened, found] = read;
+    const [opened, found, how] = read;
     if (!found) throw new Error(WORDS.vide);
     await atelier.ask('garder');
     if (!current()) return;
-    turns.sort++; sorting = false; source = file; drawing = opened; seen = found; plan = planOf(found); settled = { on: plan.on, touches: [] }; cut = null;
+    turns.sort++; sorting = false; source = file; taken = how; laid = rear = null; lay(opened, found, planOf(found));
+  });
+  /** Montre une image et ses réglages. */
+  function lay(opened, found, settings) {
+    drawing = opened; seen = found; plan = settings; settled = { on: plan.on, touches: plan.touches }; cut = null;
     sketch.show(drawing.vue, seen.w, seen.h); sketch.outline(seen.mask); draw(); measure();
+  }
+  /** Ressort le dessin d'une tenue gardée, avec ses réglages. @param {string} type @param {{ image: Blob, dos: Blob|null, cadre: number[]|null, doigt: boolean|null, plan: object }} recette */
+  const reopen = (type, { image, dos, cadre, doigt, plan: kept }) => busy(WORDS.reprise, async (current) => {
+    const opened = await openDrawing(image, cadre ?? undefined), found = current() && await atelier.ask('lire', { image: { petit: opened.petit, grand: opened.grand }, doigt });
+    if (!current()) return;
+    if (!found) throw new Error(WORDS.vide);
+    await atelier.ask('garder');
+    if (dos) { const back = await openDrawing(dos); if (current()) await atelier.ask('retourner', { image: { petit: back.petit, grand: back.grand } }); }
+    const again = current() && resorted(kept, planOf(found)) ? await atelier.ask('trier', { on: kept.on, touches: kept.touches }) : null;
+    if (!current()) return;
+    turns.sort++; sorting = false; source = shown = image; taken = { cadre, doigt }; laid = type; rear = dos;
+    lay(opened, again ?? found, resumed(kept, again ?? found));
   });
   const sample = () => load(async () => { const r = await fetch(croquis).catch(() => null); if (!r?.ok) throw new Error(WORDS.croquis); return r.blob(); });
   const turnOver = (file) => busy(WORDS.lecture, async (current) => {
     const { petit, grand } = await openDrawing(file), found = current() && await atelier.ask('retourner', { image: { petit, grand } });
     if (!current()) return;
     if (!found) throw new Error(WORDS.vide);
-    plan = { ...plan, verso: true, dos: 'dessin' }; draw();
+    rear = file; plan = { ...plan, verso: true, dos: 'dessin' }; draw();
   });
   /** Relit la tenue avec d'autres couleurs ou d'autres zones. Les épingles déjà déplacées restent où elles sont, même si elles bougent pendant la lecture. */
   async function sort(patch) {
@@ -149,8 +166,11 @@ export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   const stitch = () => busy(WORDS.couture, async (current) => {
     const size = small ? SHEET.small : SHEET.large, made = await atelier.ask('coudre', { ...wishOf(plan), traits: plan.traits, dos: plan.dos, size });
     if (!current() || !dialog.open) return;
-    const piece = { geo: made.geo, bas: made.bas, model: modelOf(made, { feuille: painted(made.sheet, size), vignette: drawing.vignette, planche: drawPlanche(drawing.vue, made.calage, drawing.vue.width / seen.w) }) }, play = shown !== source;
-    shown = source; close(); onWorn(studio.wearDrawing(piece, { plat: made.plat, view: drawing.vue, mask: seen.mask, wide: seen.w, play }));
+    const play = shown !== source, piece = {
+      type: newDrawn(), suite: laid, geo: made.geo, bas: made.bas, coupe: { plat: made.plat, view: drawing.vue, mask: seen.mask, wide: seen.w }, recette: { image: source, dos: rear, ...taken, plan },
+      model: modelOf(made, { feuille: painted(made.sheet, size), vignette: drawing.vignette, planche: drawPlanche(drawing.vue, made.calage, drawing.vue.width / seen.w) }),
+    };
+    shown = source; laid = piece.type; close(); onWorn(studio.wearDrawing(piece, { play }));
   });
 
   function close() { if (dialog.open) dialog.close(); }
@@ -159,7 +179,7 @@ export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   view();
   return {
     get opened() { return dialog.open; }, close,
-    /** Ouvre la table, avec une image déjà choisie s'il y en a une. @param {File|null} [file] */
-    open(file = null) { if (!dialog.open) { onOpen(); dialog.showModal(); title.focus({ preventScroll: true }); } if (file) load(file); },
+    /** Ouvre la table, avec une image déjà choisie s'il y en a une, ou avec le dessin d'une tenue à retoucher. @param {File|null} [file] @param {{ type: string, recette: object }|null} [worn] */
+    open(file = null, worn = null) { if (!dialog.open) { onOpen(); dialog.showModal(); title.focus({ preventScroll: true }); } if (file) load(file); else if (worn && worn.type !== laid) reopen(worn.type, worn.recette); },
   };
 }

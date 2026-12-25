@@ -58,11 +58,11 @@ export function shownVeste(design, worn, ready) {
 }
 
 /**
- * Tout ce qu'il faut pour montrer une tenue d'un coup, d'où que ça vienne : pièces de base (reserve.js) et haut du vestiaire. Le reste se pose par-dessus en arrivant.
- * @param {{ reserve: object, geo: { bottoms: Record<string, object>, shoes: Record<string, object> } } & ReturnType<typeof createDressing>} parts
+ * Tout ce qu'il faut pour montrer une tenue d'un coup, d'où que ça vienne : pièces de base (reserve.js), haut du vestiaire, tenue dessinée rangée dans le carnet. Le reste se pose par-dessus en arrivant.
+ * @param {{ reserve: object, imported: { missing: (type: string) => boolean, bring: (type: string) => Promise<void> }, geo: { bottoms: Record<string, object>, shoes: Record<string, object> } } & ReturnType<typeof createDressing>} parts
  */
-export function createArrivals({ reserve, tops, drapes, geo }) {
-  const late = ({ type }) => tops.has(type) && !tops.get(type);
+export function createArrivals({ reserve, tops, drapes, geo, imported }) {
+  const late = ({ type }) => imported.missing(type) || (tops.has(type) && !tops.get(type));
   // En attendant une jupe, les jambes gardent le pantalon droit et ses derbies. S'ils ne sont pas là non plus, la tenue entière attend.
   const bare = (design) => { const kind = bottomsOf(design); return !(geo.bottoms.trousers && geo.shoes.derby) && drapes.has(kind) && !drapes.get(kind); };
   const of = (part) => (e) => { throw Object.assign(new Error(e.message, { cause: e }), { part }); };
@@ -70,7 +70,7 @@ export function createArrivals({ reserve, tops, drapes, geo }) {
     /** @param {object} design */
     lacks: (design) => late(design) || bare(design) || reserve.missing(design).length > 0,
     /** L'erreur porte le réglage qui demandait la pièce (`part`). @param {object} design */
-    open: (design) => Promise.all([tops.open(design.type).catch(of('type')), bare(design) ? drapes.open(bottomsOf(design)).catch(of('bottom')) : null, reserve.open(design)]),
+    open: (design) => Promise.all([imported.bring(design.type).catch(of('type')), tops.open(design.type).catch(of('type')), bare(design) ? drapes.open(bottomsOf(design)).catch(of('bottom')) : null, reserve.open(design)]),
   };
 }
 

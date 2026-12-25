@@ -2,15 +2,16 @@
 import { couponAt, pieceAt, resolveDesign, resolvePlacements } from '../../garment/design.js';
 import { isDraped, JUPES, PANTALONS, SOUPLES } from '../../garment/souples.js';
 import { bottomsOf, isImported, isWhole, jackets, layoutOf, MODELS, partsOf, PORTS, recuts, tucks, vesteOf, VESTES } from '../../garment/models.js';
-import { FITS, TRIMS } from '../../garment/tailoring.js';
+import { FITS } from '../../garment/tailoring.js';
 import { button, choices, h, svg } from '../dom.js';
 import { createCompare } from '../../dessin/comparer.js';
 import { createBench } from './etabli.js';
+import { createKinds, createTrimmings, reopened, tabOf } from './parure.js';
 import { createPlacement } from './placement.js';
 import { createCloths } from './tissus.js';
 
 const TYPES = Object.entries(MODELS).map(([id, { label }]) => ({ id, label }));
-const TABS = [{ id: 'couleurs', label: 'Couleurs' }, { id: 'style', label: 'Style' }, { id: 'tissus', label: 'Tissus' }, { id: 'etabli', label: 'Établi' }, { id: 'logo', label: 'Griffe' }, { id: 'flocage', label: 'Flocage' }];
+const TABS = [{ id: 'couleurs', label: 'Couleurs' }, { id: 'style', label: 'Style' }, { id: 'tissus', label: 'Tissus' }, { id: 'etabli', label: 'Établi' }, { id: 'finitions', label: 'Finitions' }];
 const PARTS = { corps: 'Corps', second: 'Second', manches: 'Manches', bas: 'Bas', surtout: 'Veste' };
 const MOTIFS = { uni: 'Uni', rayures: 'Rayures', bandes: 'Marinière', torse: 'Bande', echarpe: 'Écharpe', moitie: 'Moitié', carreaux: 'Carreaux', losanges: 'Losanges' };
 const TOP = 'M14 6 4 13l4 9 5-2v23h22V20l5 2 4-9-10-7c-3 4-17 4-20 0Z', DRESS = 'M16 5c3 0 5 1 8 3 3-2 5-3 8-3l-2 14 11 23c-9 4-25 4-34 0l11-23Z';
@@ -65,18 +66,15 @@ function createStyle({ store, studio, download }) {
   const skirt = group('Jupe', 'bottom', labels(JUPES)), cut = h('p', { class: 'aide' });
   const veste = choices({ legend: 'Par-dessus', kind: 'coupes', options: [{ id: 'sans', label: 'Rien' }, ...Object.entries(VESTES).map(([id, { label }]) => ({ id, label }))],
     onChange: (id) => store.dispatch('setDesign', { veste: id === 'sans' ? undefined : id }) }), line = h('p', { class: 'aide' });
-  const fit = group('Coupe', 'coupe', FITS), trim = group('Finitions', 'galon', TRIMS);
-  const pocket = choices({ legend: 'Poche', kind: 'puces', hideLegend: true, multiple: true, options: [{ id: 'poche', label: 'Poche poitrine' }],
-    onChange: (_, poche) => store.dispatch('setDesign', { poche }) });
+  const fit = group('Coupe', 'coupe', FITS);
   const views = h('div', { class: 'angles', role: 'group', 'aria-label': 'Cadrage' },
     Object.entries({ coupe: 'Face', dos: 'Dos', col: 'Détail', tenue: 'En pied' })
       .map(([id, name]) => button(name, () => studio.rig.to(id), 'discret')));
   return {
-    root: h('div', { class: 'volet' }, views, bottom.root, skirt.root, cut, veste.root, line, fit.root, trim.root, pocket.root,
-      button('Télécharger la fiche designer', () => download({ format: 'fiche' }), 'clair')),
+    root: h('div', { class: 'volet' }, views, bottom.root, skirt.root, cut, veste.root, line, fit.root,
+      button('Télécharger la fiche designer', () => download({ format: 'fiche' }), 'clair'), button('Patron à coudre', () => download({ format: 'patron' }), 'clair')),
     update({ design }) {
-      const shirt = design.type === 'chemise';
-      fit.root.hidden = !recuts(design.type); trim.root.hidden = isImported(design.type);
+      fit.root.hidden = !recuts(design.type);
       const worn = bottomsOf(design), draped = isDraped(worn);
       bottom.root.hidden = skirt.root.hidden = isWhole(design.type);
       cut.hidden = !draped;
@@ -91,9 +89,7 @@ function createStyle({ store, studio, download }) {
       veste.items.find((i) => i.id === 'manteau').label.hidden = Boolean(SOUPLES[worn]?.wide);
       veste.set(over ?? 'sans');
       if (over) line.textContent = VESTES[over].detail;
-      fit.set(design.coupe); trim.set(design.galon);
-      pocket.root.hidden = !shirt;
-      pocket.set(design.poche ? ['poche'] : []);
+      fit.set(design.coupe);
     },
   };
 }
@@ -130,16 +126,18 @@ function createLettering({ store }) {
 function createDrawing({ draw, studio, store }) {
   const canvas = studio.renderer.domElement, compare = createCompare({ studio, canvas, onClose: () => label() }), beside = button('', () => (compare.on ? compare.close() : compare.open(MODELS[store.get().design.type].planche)) || label(), 'discret');
   const label = () => { beside.textContent = compare.on ? 'Fermer la comparaison' : 'Comparer au dessin'; };
-  const again = button('Revoir la coupe', () => { compare.close(); studio.recut(); }, 'discret'), image = h('img', { alt: 'Votre dessin' }), worn = h('div', { class: 'dessin-porte', hidden: true }, image, h('div', {}, beside, button('Retoucher la coupe', () => { compare.close(); draw(); }, 'discret'), again));
+  const retouch = button('Retoucher la coupe', () => { compare.close(); draw(null, store.get().design.type); }, 'discret'), again = button('Revoir la coupe', () => { compare.close(); studio.recut(); }, 'discret'), image = h('img', { alt: 'Votre dessin' }), worn = h('div', { class: 'dessin-porte', hidden: true }, image, h('div', {}, beside, retouch, again));
   label();
-  const ask = button('Coudre d’après mon dessin', () => draw(), 'clair');
+  const ask = button('Coudre mon dessin', () => draw(), 'plein');
   return {
     root: h('div', { class: 'groupe' }, worn, ask),
     update({ type }, step, before) {
       const drawn = isImported(type), { vignette } = MODELS[type];
       if (compare.on && (step !== 'tenue' || (before && before.design.type !== type))) compare.close({ frame: false });
       worn.hidden = !drawn; ask.hidden = drawn; again.hidden = !studio.recuts;
-      if (drawn && image.getAttribute('src') !== vignette) image.src = vignette;
+      // Une tenue reprise du carnet a sa fiche avant son dessin.
+      beside.disabled = retouch.disabled = image.hidden = !vignette;
+      if (vignette && image.getAttribute('src') !== vignette) image.src = vignette;
     },
   };
 }
@@ -152,23 +150,23 @@ export function createOutfitPanel(context) {
     options: Object.entries(PORTS).map(([id,label]) => ({ id,label })),
     onChange: (id) => { store.dispatch('setDesign', { port: id }); studio.rig.to('tenue'); },
   });
-  const tabs = choices({ legend: 'Réglages de la tenue', hideLegend: true, kind: 'onglets', options: TABS, onChange: (id) => open(id) });
+  const tabs = choices({ legend: 'Réglages de la tenue', hideLegend: true, kind: 'onglets', options: TABS, onChange: (id) => open(id === 'finitions' ? reopened(finishing, store.get().design) : id) }), kinds = createKinds((id) => open(id));
+  let finishing = 'garnitures'; // la dernière finition regardée : l'onglet y revient
   const placement = createPlacement(context), colors = createColors(context), lettering = createLettering(context);
-  const views = { logo: placement, couleurs: colors, style: createStyle(context), tissus: createCloths(context), etabli: createBench(context), flocage: lettering };
+  const views = { logo: placement, couleurs: colors, style: createStyle(context), tissus: createCloths(context), etabli: createBench(context), garnitures: createTrimmings(context), flocage: lettering };
   const shotOf = (tab) => {
     const { design, placements, logoId } = store.get(), spot = resolvePlacements(design, placements).find((p) => p.id === logoId);
-    return { style: 'coupe', couleurs: 'tenue', tissus: 'tenue', etabli: 'tenue', flocage: 'dos', logo: spot ? pieceAt(spot.at, layoutOf(design.type)).shot : 'tenue' }[tab];
+    return { style: 'coupe', couleurs: 'tenue', tissus: 'tenue', etabli: 'tenue', garnitures: 'tenue', flocage: 'dos', logo: spot ? pieceAt(spot.at, layoutOf(design.type)).shot : 'tenue' }[tab];
   };
   function open(tab) { placement.arm(false); store.dispatch('set', { tab }); studio.rig.to(shotOf(tab), { speed: 2.4 }); }
-  const root = h('div', { class: 'panneau' }, h('div', { class: 'titre-modele' }, h('h2', { tabindex: '-1' }, 'La tenue'), port.root, type.root, detail), drawing.root, tabs.root, Object.values(views).map((v) => v.root),
+  const root = h('div', { class: 'panneau' }, h('div', { class: 'titre-modele' }, h('h2', { tabindex: '-1' }, 'La tenue'), port.root, drawing.root, type.root, detail), tabs.root, kinds.root, Object.values(views).map((v) => v.root),
     h('div', { class: 'bas-panneau' }, button('Lancer le défilé', () => { store.dispatch('set', { animation: 'defiler' }); go('defile'); }, 'principal')));
   return {
-    root, place: placement.place, get spools() { return store.get().tab === 'couleurs' ? [colors.spools] : []; },
+    root, place: placement.place, compare: views.etabli.compare, get spools() { return store.get().tab === 'couleurs' ? [colors.spools] : []; },
     update(state, before) {
       const { design, tab } = state;
-      type.set(design.type); port.set(design.port); port.root.hidden = !tucks(design.type); drawing.update(design, state.step, before); tabs.set(tab);
+      type.set(design.type); port.set(design.port); port.root.hidden = !tucks(design.type); drawing.update(design, state.step, before); tabs.set(tabOf(tab)); kinds.update(state); if (tabOf(tab) === 'finitions') finishing = tab;
       detail.textContent = MODELS[design.type].detail + (design.port === 'rentre' ? ' · Ceinture 32 mm' : '');
-      tabs.items.find((i) => i.id === 'flocage').label.hidden = design.type !== 'maillot';
       const tones = resolveDesign(design); Object.keys(PARTS).forEach((k) => root.style.setProperty(`--${k}`, tones[k]));
       Object.entries(views).forEach(([id, view]) => { view.root.hidden = id !== tab; view.update(state, before); });
       if (before && state.step !== before.step) placement.arm(false);

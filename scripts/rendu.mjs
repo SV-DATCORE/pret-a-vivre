@@ -58,8 +58,8 @@ try {
   check('la photo est enregistrée', file.suggestedFilename().endsWith('photo-realiste.png'), `${((Date.now() - t) / 1000).toFixed(1)} s`);
 
   // Sorties.
-  await set({ step: 'logo' }); await page.waitForTimeout(500); check('étape Griffe : retour à la matière', (await page.evaluate(() => document.body.dataset.vue)) !== 'rendu' && !(await page.locator('.rendu').isVisible()));
-  check('étape Griffe : le mode est grisé', await page.getByRole('radio', { name: 'Rendu réaliste' }).isDisabled());
+  await set({ step: 'logo' }); await page.waitForTimeout(500); check('tambour de la griffe : retour à la matière', (await page.evaluate(() => document.body.dataset.vue)) !== 'rendu' && !(await page.locator('.rendu').isVisible()));
+  check('tambour de la griffe : le mode est grisé', await page.getByRole('radio', { name: 'Rendu réaliste' }).isDisabled());
   check('aucune erreur dans la console', errors.length === 0, errors[0]?.slice(0, 300) ?? '');
 } catch (e) { check('parcours complet', false, `${e.message.split('\n')[0]} — phase ${await phase().catch(() => '?')} ${errors[0] ?? ''}`); } finally { await browser.close(); }
 console.log(`${checks.filter(Boolean).length}/${checks.length}`);

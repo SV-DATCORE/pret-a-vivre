@@ -1,4 +1,4 @@
-// Le vestiaire comme un visiteur : chaque pièce choisie dans les menus, annulée, gardée, partagée et retrouvée après un rechargement.
+// L'atelier comme un visiteur : chaque pièce choisie dans les menus, annulée, gardée, partagée et retrouvée après un rechargement.
 // node scripts/essayage.mjs dossier [largeur hauteur] [adresse]
 import { chromium } from 'playwright-core';
 
@@ -36,7 +36,7 @@ function gestures(page) {
   };
 }
 
-// Première visite : tout le vestiaire, pièce après pièce.
+// Première visite : toute la penderie, pièce après pièce.
 async function wardrobe() {
   const page = await visit(await browser.newContext(SCREEN), `${base}#tenue`), { pick, offered, choose } = gestures(page);
   for (const [name, type] of [['Chemisier', 'chemisier'], ['Blouse', 'blouse'], ['Raglan', 'raglan'], ['Bustier', 'bustier'], ['Chemise', 'chemise']]) await choose(`le haut « ${name} » s’essaie`, 'Modèle', name, { type });

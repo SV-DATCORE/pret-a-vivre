@@ -8,6 +8,7 @@ import { createDelivery } from '../src/core/livraison.js';
 import { createLine } from '../src/core/reprise.js';
 import { parseGeometry, writeGeometry } from '../src/core/geometry.js';
 import { INITIAL } from '../src/state.js';
+import { enroll, MODELS } from '../src/garment/models.js';
 import { createArrivals } from '../src/studio/rayons.js';
 import { createReserve, culprit, needsOf } from '../src/studio/reserve.js';
 import { piecesOf } from '../scripts/plier.mjs';
@@ -127,10 +128,18 @@ describe('livraison', () => {
 
 describe('arrivages', () => {
   const shelf = (own) => { const ready = new Set(); return { ready, has: (kind) => own.includes(kind), get: (kind) => (ready.has(kind) ? {} : null), open: vi.fn(async (kind) => { if (own.includes(kind)) ready.add(kind); return null; }) }; };
-  const arrivals = (options) => { const own = stock(options), tops = shelf(['blouse']), drapes = shelf(['crayon']); return { ...own, tops, drapes, all: createArrivals({ reserve: own.reserve, tops, drapes, geo: own.store }) }; };
+  const arrivals = (options) => { const own = stock(options), tops = shelf(['blouse']), drapes = shelf(['crayon']), away = new Set(['dessin-aaaaaaaa']), imported = { missing: (type) => away.has(type), bring: vi.fn(async (type) => { away.delete(type); }) }; return { ...own, tops, drapes, imported, all: createArrivals({ reserve: own.reserve, tops, drapes, geo: own.store, imported }) }; };
   it('une tenue attend toutes ses pièces, d’où qu’elles viennent', async () => {
     const { all } = arrivals(), design = { ...robe, type: 'blouse', port: 'libre', tissu: 'uni' };
     expect(all.lacks(design)).toBe(true); await all.open(design); expect(all.lacks(design)).toBe(false);
+  });
+  it('une tenue dessinée revient de la mémoire avant d’être portée', async () => {
+    enroll('dessin-aaaaaaaa', { label: 'Votre robe', bottoms: null });
+    try {
+      const { all, imported } = arrivals(), design = { ...robe, type: 'dessin-aaaaaaaa', port: 'libre', tissu: 'uni' };
+      expect(all.lacks(design)).toBe(true); await all.open(design); expect(all.lacks(design)).toBe(false);
+      imported.bring.mockRejectedValueOnce(new Error('perdue')); await expect(all.open(design)).rejects.toMatchObject({ part: 'type', message: 'perdue' });
+    } finally { delete MODELS['dessin-aaaaaaaa']; }
   });
   it('sans pantalon droit pour attendre une jupe, c’est toute la tenue qui attend', async () => {
     const { all, drapes, reserve } = arrivals(), design = { ...robe, type: 'tee', port: 'libre', tissu: 'uni', bottom: 'crayon' };

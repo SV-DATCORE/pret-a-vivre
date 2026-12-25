@@ -1,5 +1,7 @@
 /* La visite : très peu d'encre sur le décor, et un fil qui dit où l'on est. */
 :root { --voix: "Playwrite FR Trad", "Segoe Script", cursive; }
+/* Au réveil, la robe n’est encore qu’un croquis : tout s’écrit à l’encre. */
+body[data-ton="papier"] { --ton: #6d0615; --contre: #fbf5ea; --file: #a50a1b; }
 body[data-ton="garance"] { --ton: #ffe9e3; --contre: #8f0a1a; --file: #ffe9e3; }
 body[data-ton="perle"] { --ton: #2a0f17; --contre: #fbfafc; --file: #a50a1b; }
 body[data-ton="nuit"] { --ton: #fff1e8; --contre: #1a0f20; --file: #ff4a5a; }
@@ -19,6 +21,9 @@ body[data-ton="nuit"] { --ton: #fff1e8; --contre: #1a0f20; --file: #ff4a5a; }
 @media (hover: hover) { .bouton.trait:hover { background-size: 0 1px; background-position: 100% calc(100% - 9px); } }
 .accueil :focus-visible, [data-step="accueil"] .entete :focus-visible { outline: 2px solid var(--ton); outline-offset: 4px; box-shadow: none; }
 [data-step="accueil"] #scene:focus-visible { outline-color: var(--ton); }
+
+/* La couleur gagne la feuille par le milieu : un même mot peut être à cheval sur le papier et la soie. Un halo le garde lisible des deux côtés. */
+body[data-reveil] :is(.halte .voix, .halte p, .bouton.trait, .outil, .noeud span, .invite, .pied p) { text-shadow: 0 0 2px var(--contre), 0 0 8px var(--contre), 0 0 8px var(--contre), 0 0 14px var(--contre); }
 
 /* Sur téléphone, le fil de la toile descend à gauche : le texte se range à sa droite. */
 .halte[data-halte="toile"] { left: 37%; right: 20px; }
@@ -49,7 +54,7 @@ body[data-ton="nuit"] { --ton: #fff1e8; --contre: #1a0f20; --file: #ff4a5a; }
 [data-step="accueil"] .ruban, [data-step="accueil"] .outil.mobile { display: none; }
 [data-step="accueil"] .entete { color: var(--ton); }
 [data-step="accueil"] .enseigne, [data-step="accueil"] .outil { color: var(--ton); transition: opacity 0.6s, color 0.5s; }
-[data-step="accueil"][data-halte="seuil"] :is(.enseigne, .passage) { opacity: 0; visibility: hidden; }
+[data-step="accueil"][data-halte="seuil"] .enseigne { opacity: 0; visibility: hidden; }
 [data-step="accueil"][data-halte="atelier"] .passage { opacity: 0; visibility: hidden; }
 body:not([data-step="accueil"]) .passage { display: none; }
 [data-step="accueil"] .pied { color: var(--ton); transition: color 0.5s; }
@@ -70,10 +75,12 @@ body:not([data-step="accueil"]) .passage { display: none; }
   .halte[data-halte="atelier"] .appels { justify-content: center; }
   .fil { right: 20px; top: 24%; height: 52%; }
   /* Au-delà du chas, le nom de la halte est déjà écrit en grand dans le décor. */
-  [data-ton="garance"] .noeud[aria-current] span { opacity: 1; }
+  :is([data-ton="garance"], [data-ton="papier"]) .noeud[aria-current] span { opacity: 1; }
   .invite { display: block; right: auto; left: 50%; transform: translateX(-50%); }
 }
 @media (min-width: 900px) and (max-height: 720px) { .halte { bottom: calc(var(--pied) + 14px); } .halte p { font-size: 1rem; } .appels { margin-top: 12px; } }
+/* Petit téléphone debout : la phrase tient sur une ligne et ne passe plus sur le nom écrit dans le décor. */
+@media (max-width: 480px) and (max-height: 700px) { .halte .voix { font-size: clamp(1.1rem, 5.3vw, 1.35rem); } }
 /* Téléphone couché : tout tient sur une bande basse. */
 @media (orientation: landscape) and (max-height: 500px) {
   .halte { left: 16px; right: auto; bottom: 26px; width: 44vw; max-width: none; margin-left: 0; text-align: left; }

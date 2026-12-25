@@ -1,4 +1,4 @@
-// Les finitions de l'établi : ce qu'on coud sur chaque pièce, choisi sur des vignettes photographiées dans Blender (scripts/passementerie.mjs).
+// Les garnitures : ce qu'on coud sur chaque pièce, choisi sur des vignettes photographiées dans Blender (scripts/passementerie.mjs).
 import vignettesUrl from '../../assets/passementerie/vignettes.webp';
 import { FIELDS, tints } from '../../garment/garnitures.js';
 import { trimmable, trimsOf } from '../../garment/models.js';

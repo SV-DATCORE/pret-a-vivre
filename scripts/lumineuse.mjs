@@ -16,7 +16,7 @@ async function atelier(tag, options = {}) {
 }
 const button = (page, name) => page.getByRole('button', { name }).filter({ visible: true }).first();
 const read = async (page) => { await page.waitForSelector('.tc-travail:not([hidden])'); await page.waitForFunction(() => document.querySelector('.tc-attente').hidden && document.querySelector('.tc-dessin').getAttribute('aria-busy') !== 'true'); };
-const give = async (page, name) => { if (!(await page.locator('.table-coupe[open]').count())) { await button(page, /^(Coudre d’après mon dessin|Retoucher la coupe)$/).click(); await page.waitForSelector('.table-coupe[open]'); } await page.locator('.table-coupe input[type=file]').setInputFiles(drawing(name)); await page.waitForTimeout(600); await read(page); };
+const give = async (page, name) => { if (!(await page.locator('.table-coupe[open]').count())) { await button(page, /^(Coudre mon dessin|Retoucher la coupe)$/).click(); await page.waitForSelector('.table-coupe[open]'); } await page.locator('.table-coupe input[type=file]').setInputFiles(drawing(name)); await page.waitForTimeout(600); await read(page); };
 const sew = async (page) => { await button(page, 'Coudre la tenue').click(); await page.waitForFunction(() => !document.querySelector('.table-coupe').open); };
 const playing = (page) => page.waitForFunction(() => window.studio.lumineuse?.playing, null, { timeout: 15000 });
 const over = async (page) => { await page.waitForFunction(() => !window.studio.lumineuse?.playing && !window.studio.timeline.busy, null, { timeout: 40000 }); await page.waitForTimeout(400); };

@@ -108,7 +108,7 @@ Limites connues :
 - drapés, asymétries et jours dans le tissu sont simplifiés, et l'atelier le dit ;
 - deux bras collés au corps, de la même couleur que lui, ne se séparent pas du buste ;
 - un décor de la même couleur que la tenue, et qui la touche, est à retirer du doigt ;
-- la tenue importée se perd au rechargement de la page, et ne se garde ni dans le vestiaire ni dans un lien.
+- la tenue importée ne tient pas dans un lien ; elle se garde dans le carnet de créations, sur l'appareil.
 
 Le texte d'origine de l'étape :
 
@@ -177,7 +177,7 @@ Un modèle de vision lit l'image et remplit la fiche de coupe. La personne n'a p
 
 ### 6. L'établi de couture (taille : grande) : fait
 
-L'établi est un onglet de l'étape Tenue : Mesures, Finitions, Versions. Les étoffes ont le leur, Tissus. Les étoffes, leur tombé et les garnitures sont faits dans Blender (`tools/couture/`), puis chargés quand on les choisit.
+L'établi est un onglet de l'étape Tenue : Mesures, Versions. Les étoffes ont le leur, Tissus, et les garnitures aussi depuis l'étape 7 : Finitions, avec la griffe. Les étoffes, leur tombé et les garnitures sont faits dans Blender (`tools/couture/`), puis chargés quand on les choisit.
 
 Fait :
 
@@ -215,7 +215,7 @@ Le texte d'origine de l'étape :
 - **Finitions** : volants, nœuds, boutons, fermetures, surpiqûres, perles et sequins, plus la broderie et les logos existants.
 - Annuler, rétablir et comparer deux versions.
 
-### 7. La scène et ce que l'on emporte (taille : moyenne) : commencée
+### 7. La scène et ce que l'on emporte (taille : moyenne) : fait
 
 Fait, la table lumineuse :
 
@@ -241,11 +241,75 @@ Limites connues :
 - sur le téléphone simulé, la fin de la scène reste sous la cible de 30 images par seconde, comme l'atelier avec les tenues lourdes ;
 - la table taille la tenue vue de face : le dos se découpe d'après la même silhouette.
 
-Reste à faire dans cette étape :
+Fait, le carnet de créations :
 
-- **Carnet de créations** gardé sur l'appareil, avec versions.
-- **Patron PDF à l'échelle 1** avec marges de couture et métrage, présenté comme indicatif.
-- Accueil et textes revus : « Votre création prend vie ». Le logo devient une finition parmi d'autres.
+- un cahier d'atelier ouvert en plein écran, dont on tourne les pages ; il remplace le vestiaire, et les tenues déjà gardées y ont leur page ;
+- chaque création a son portrait, ses tissus, ses notes, le dessin d'où elle vient et jusqu'à 12 versions ; le carnet a 40 pages ;
+- on reprend une version, on la compare sur le mannequin, on la partage ; une suppression se défait ;
+- les tenues nées d'un dessin ou d'une photo survivent enfin au rechargement, avec leur coupe et leurs réglages : on peut encore les retoucher ;
+- Établi > Versions montre les versions de la création en cours : c'est la même page que dans le carnet ;
+- le cahier, son fil, ses outils et le mouvement de la page sont faits dans Blender (`tools/outils/carnet.py`) ; rien ne se télécharge avant qu'on l'ouvre.
+
+Contrôles passés le 25 décembre 2026 :
+
+- `scripts/carnet.mjs` : carnet rempli, feuilleté, renommé, annoté, comparé, repris, vidé et remis, rechargé, sur ordinateur et au format téléphone ; robe dessinée retrouvée point pour point après un rechargement ;
+- réseau coupé à l'ouverture, navigation privée, espace plein et deux onglets ouverts : rien ne se perd, et le visiteur sait pourquoi ;
+- site construit, processeur ralenti quatre fois pour simuler un téléphone, 40 pages : carnet ouvert en 1,4 seconde, 56 images par seconde au premier tour de page, environ 120 ensuite ; mémoire stable après 6 ouvertures ;
+- parcours général, essayage et robustesse repassés ;
+- 1 347 tests passés, 95 % du code couvert, 100 % des lignes du calcul des pages du carnet.
+
+Pas encore vérifié : le carnet sur un vrai téléphone.
+
+Limites connues :
+
+- le carnet vit dans un seul navigateur : il ne suit pas le visiteur sur un autre appareil, et le navigateur peut l'effacer après une longue absence ;
+- une tenue dessinée ne se partage pas par un lien ;
+- une page qu'un autre onglet modifie pendant qu'on y écrit garde le texte en cours de frappe, pas celui de l'autre onglet.
+
+Fait, le patron PDF :
+
+- « Patron à coudre », dans l'onglet Style et dans la Collection, donne un PDF à l'échelle 1 des vêtements portés, à la taille du mannequin choisi ;
+- chaque pièce a ses marges, ses crans, son droit-fil, son nom et le nombre de fois où la couper ; les coutures qui s'assemblent ont la même longueur ;
+- le PDF donne aussi le métrage en 140 et en 110 cm, un plan de coupe, les fournitures et l'ordre de montage ;
+- il s'imprime en A4 ou en Lettre, pages à assembler, ou d'une pièce sur un rouleau de 90 cm ; un carré de 10 cm sert à vérifier l'échelle ;
+- les tenues nées d'un dessin ont le leur ;
+- tout se calcule dans le navigateur, sans bibliothèque ajoutée ; rien ne se télécharge avant qu'on l'ouvre.
+
+Contrôles passés le 25 décembre 2026 :
+
+- `scripts/patron.mjs` : fenêtre ouverte, papiers et vêtements changés, PDF téléchargé et relu, sur ordinateur et au format téléphone ; les six passages de la collection (21 à 45 pages en A4) et une tenue dessinée ;
+- pour chaque vêtement, sur plusieurs mannequins : coutures jumelles de même longueur, marges sans croisement, aucune pièce l'une sur l'autre, aucun trait de coupe perdu entre deux pages ;
+- PDF relu par un autre lecteur : pages A4 et Lettre à leur vraie taille, sans mise à l'échelle demandée à l'imprimante ;
+- processeur ralenti quatre fois pour simuler un téléphone : mesures prises en 1,4 seconde, PDF prêt en 0,3 seconde ;
+- 1 534 tests passés, 95 % du code couvert, 100 % des lignes du calcul du patron.
+
+Pas encore vérifié : un patron imprimé pour de vrai et cousu, et le téléchargement sur un vrai téléphone.
+
+Limites connues :
+
+- le patron est indicatif, et le PDF le dit : il est tiré de la tenue en 3D, il faut coudre une toile d'essai ;
+- il est à la taille du mannequin, pas aux mesures du visiteur ;
+- les poches du pantalon ne sont pas tracées ;
+- le dos d'une tenue dessinée est supposé, puisque le dessin ne montre que le devant.
+
+Fait, l'accueil et les textes :
+
+- le seuil dit « Votre création prend vie » : au lever du rideau, la robe paraît en croquis à l'encre, puis la soie la gagne depuis le corsage, en trois secondes et demie ;
+- « Coudre mon dessin » est le premier bouton, au seuil, à la dernière halte et dans l'étape Tenue ; il ouvre la table de coupe ;
+- « Aller à l'atelier » est visible dès le seuil ;
+- la griffe n'est plus une étape : elle rejoint les garnitures et le flocage sous l'onglet Finitions. L'atelier a trois étapes : Tenue, Défilé, Collection ;
+- le galon et la poche poitrine passent du Style aux Finitions ;
+- sans animation si l'appareil le demande : la robe est tout de suite en soie.
+
+Contrôles passés le 25 décembre 2026 :
+
+- `scripts/accueil.mjs` : croquis, réveil, boutons, haltes et finitions, sur ordinateur, au format téléphone et sans animation ;
+- fluidité au lever du rideau, sur ordinateur : 45 images par seconde, contre 47 avant ; processeur ralenti quatre fois pour simuler un téléphone : 44, contre 47 avant ;
+- petits téléphones (320 et 360 pixels de large), téléphone couché et tablette : rien ne déborde ;
+- les autres parcours repassés : import de dessins, table lumineuse, carnet, patron, essayage, téléchargements, vue 3D, rendu réaliste, robustesse et réseau coupé sur le site construit ;
+- 1 551 tests passés, 95 % du code couvert.
+
+Pas encore vérifié : le réveil du seuil sur un vrai téléphone.
 
 ### Le chargement allégé
 

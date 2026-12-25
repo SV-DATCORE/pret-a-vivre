@@ -53,10 +53,10 @@ async function firstLook(arrivals, design) {
 }
 
 /**
- * @param {{ renderer: object, stock: object, design: object, emit: Function, pause: () => Promise<void> }} options
- *   `stock` : fichiers de l'atelier (stock.js) ; `design` : tenue à porter en ouvrant ; `pause` : attente entre deux étapes, l'écran continue de vivre
+ * @param {{ renderer: object, stock: object, design: object, emit: Function, pause: () => Promise<void>, cuts?: object }} options
+ *   `stock` : fichiers de l'atelier (stock.js) ; `cuts` : tenues dessinées gardées sur l'appareil (vestiaire/coupes.js) ; `design` : tenue à porter en ouvrant ; `pause` : attente entre deux étapes, l'écran continue de vivre
  */
-export async function build({ renderer, stock, design, emit, pause }) {
+export async function build({ renderer, stock, design, emit, pause, cuts }) {
   const { geo, reserve } = stock, scene = new Scene(), timeline = createTimeline(), rig = createRig(), garments = {};
   let mannequin = null;
   const sew = (type, part) => { const piece = createGarment(type, part, mannequin); piece.setVisible(false); scene.add(piece.group); return piece; };
@@ -66,7 +66,7 @@ export async function build({ renderer, stock, design, emit, pause }) {
     Object.defineProperty(garments, type, { configurable: true, value: garment, enumerable: true });
     return garment;
   } });
-  const dressing = createDressing({ files: DRESSING, load: loadGeometry, geo, garments, open, dress: sew }), arrivals = createArrivals({ ...dressing, reserve, geo });
+  const imported = createImported({ geo, garments, open, cuts }), dressing = createDressing({ files: DRESSING, load: loadGeometry, geo, garments, open, dress: sew }), arrivals = createArrivals({ ...dressing, reserve, geo, imported });
   Object.keys(geo.garments).forEach(open); // un montage repris après une coupure retrouve ses pièces
   reserve.listen((address) => { const [shelf, name] = address.split('/'); if (shelf === 'garments') open(name); else if (name) mannequin?.grow(); });
   stock.order(design);
@@ -82,5 +82,5 @@ export async function build({ renderer, stock, design, emit, pause }) {
   const runway = createRunway(props), hoop = createHoop(props), rack = createRack(props, renderer, createCuts({ geo, reserve, pause }), PASSAGES);
   scene.add(mannequin.root, runway.root, hoop.root, rack.root);
   emit('progress', BUILT.decor); await pause();
-  return { renderer, scene, timeline, rig, geo, reserve, clips, props, mannequin, garments, ...dressing, arrivals, first, imported: createImported({ geo, garments, open }), stage, runway, hoop, rack, director: createDirector(clips), weaver: createWeaver(scene, timeline), baker: createLogoBaker(renderer) };
+  return { renderer, scene, timeline, rig, geo, reserve, clips, props, mannequin, garments, ...dressing, arrivals, first, imported, stage, runway, hoop, rack, director: createDirector(clips), weaver: createWeaver(scene, timeline), baker: createLogoBaker(renderer) };
 }

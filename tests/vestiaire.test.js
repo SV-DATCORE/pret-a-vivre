@@ -153,13 +153,13 @@ function memoryOf(first = [], { broken = false } = {}) {
   let tell = () => {};
   return { rows, full: false, watch(fn) { tell = fn; }, other: async (change) => { change(rows); await tell(); }, all: async () => { check(); return [...rows.values()].map((r) => ({ ...r })); }, put: async function put(r) { check(); if (this.full) throw new Error('plein'); rows.set(r.id, { ...r }); }, remove: async (id) => { check(); rows.delete(id); } };
 }
-const art = disc();
+const art = disc(), worn = (page) => page.versions.at(-1).creation;
 function setup({ rows = [], broken = false } = {}) {
   const store = createStore({ ...INITIAL }), memory = memoryOf(rows, { broken }), warn = vi.fn();
   let clock = 1e12;
   const vestiaire = createVestiaire({
-    store, memory, warn, delay: 0, now: () => (clock += 1000),
-    photo: async () => 'photo', prepare: vi.fn(async (logo) => { if (logo.src === 'blob:casse') throw new Error('illisible'); return { program: art, logo }; }),
+    store, memory, warn, delay: 0, now: () => (clock += 1000), cuts: { parent: () => undefined, save: async () => {}, sweep: async () => {} },
+    photo: async () => ({ photo: 'photo', vignette: 'vignette' }), prepare: vi.fn(async (logo) => { if (logo.src === 'blob:casse') throw new Error('illisible'); return { program: art, logo }; }),
     files: { save: async (logo) => `fichier de ${logo.src}`, open: (file) => `blob:${file}`, paint: async () => 'dessin' },
   });
   const settle = async () => { await new Promise((r) => setTimeout(r, 5)); await vestiaire.idle(); };
@@ -191,41 +191,41 @@ describe('vestiaire', () => {
     expect(back.store.get().logo).toEqual({ kind: 'fichier', src: 'blob:fichier de blob:a', vector: false });
   });
   it('garde, retrouve, renomme, supprime et remet', async () => {
-    const t = setup(); await t.vestiaire.wake(); const kept = await t.vestiaire.keep();
-    expect(kept).toMatchObject({ name: 'Robe garance', photo: 'photo' }); expect(t.vestiaire.items).toHaveLength(1);
+    const t = setup(); await t.vestiaire.wake(); const { page: kept, version } = await t.vestiaire.keep();
+    expect(kept.name).toBe('Robe garance'); expect(version).toMatchObject({ n: 1, photo: 'photo' }); expect(t.vestiaire.items).toHaveLength(1);
     t.store.dispatch('applyExample', 'mariee'); await t.vestiaire.keep(); expect(t.vestiaire.items.map((i) => i.name)).toEqual(['Robe ivoire', 'Robe garance']);
     await t.vestiaire.open(kept.id); expect(creationOf(t.store.get())).toEqual(mine);
     await t.vestiaire.rename(kept.id, `  Pour   Léa ${'x'.repeat(90)}`); expect(t.vestiaire.items.at(-1).name).toMatch(/^Pour Léa x+$/); expect(t.vestiaire.items.at(-1).name.length).toBeLessThanOrEqual(40);
     await t.vestiaire.rename(kept.id, '   '); expect(t.vestiaire.items.at(-1).name).toMatch(/^Pour Léa/);
-    await t.vestiaire.remove(kept.id); expect(t.vestiaire.items).toHaveLength(1); expect(t.vestiaire.removed.id).toBe(kept.id);
+    await t.vestiaire.remove(kept.id); expect(t.vestiaire.items).toHaveLength(1); expect(t.vestiaire.removed.page.id).toBe(kept.id);
     await t.vestiaire.restore(); expect(t.vestiaire.items.at(-1).id).toBe(kept.id); expect(t.memory.rows.has(kept.id)).toBe(true);
   });
   it('ne garde pas deux fois la même création', async () => {
     const t = setup(); await t.vestiaire.wake(); const first = await t.vestiaire.keep(), second = await t.vestiaire.keep();
-    expect(second.id).toBe(first.id); expect(second.already).toBe(true); expect(t.vestiaire.items).toHaveLength(1);
+    expect(second.version.id).toBe(first.version.id); expect(second.already).toBe(true); expect(t.vestiaire.items).toHaveLength(1);
   });
   it('reprendre une création se compte comme un seul changement', async () => {
-    const t = setup(); await t.vestiaire.wake(); const { id } = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube');
+    const t = setup(); await t.vestiaire.wake(); const { page: { id } } = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube');
     const seen = vi.fn(); t.store.subscribe(seen); await t.vestiaire.open(id); expect(seen).toHaveBeenCalledTimes(1);
   });
   it('ouvre un lien reçu et met de côté la création en cours', async () => {
     const t = setup(); await t.vestiaire.wake(); t.store.dispatch('applyExample', 'aube'); const before = creationOf(t.store.get());
     const code = await encodeLink({ ...mine, set: 'nuit' });
     expect(await t.vestiaire.receive(code)).toEqual({ stashed: true, lost: false });
-    expect(t.store.get().set).toBe('nuit'); expect(t.vestiaire.items).toHaveLength(1); expect(t.vestiaire.items[0].creation).toEqual(before);
+    expect(t.store.get().set).toBe('nuit'); expect(t.vestiaire.items).toHaveLength(1); expect(worn(t.vestiaire.items[0])).toEqual(before);
   });
-  it('n’encombre pas le vestiaire d’une création jamais touchée ou déjà gardée', async () => {
+  it('n’encombre pas le carnet d’une création jamais touchée ou déjà gardée', async () => {
     const t = setup(); await t.vestiaire.wake(); const code = await encodeLink({ ...mine, set: 'nuit' });
     expect(await t.vestiaire.receive(code)).toEqual({ stashed: false, lost: false }); expect(t.vestiaire.items).toEqual([]);
     await t.vestiaire.keep(); await t.vestiaire.receive(await encodeLink({ ...mine, set: 'craie' })); expect(t.vestiaire.items).toHaveLength(1);
   });
   it('reprendre une création range celle qui n’était pas gardée', async () => {
-    const t = setup(); await t.vestiaire.wake(); const { id } = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube'); const mineNow = creationOf(t.store.get());
+    const t = setup(); await t.vestiaire.wake(); const { page: { id } } = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube'); const mineNow = creationOf(t.store.get());
     expect(await t.vestiaire.open(id)).toEqual({ stashed: true, lost: false });
-    expect(t.vestiaire.items).toHaveLength(2); expect(t.vestiaire.items[0].creation).toEqual(mineNow);
+    expect(t.vestiaire.items).toHaveLength(2); expect(worn(t.vestiaire.items[0])).toEqual(mineNow);
     expect(await t.vestiaire.open(t.vestiaire.items[0].id)).toEqual({ stashed: false, lost: false }); expect(t.vestiaire.items).toHaveLength(2);
   });
-  it('des liens ouverts l’un après l’autre ne remplissent pas le vestiaire, même après un retour', async () => {
+  it('des liens ouverts l’un après l’autre ne remplissent pas le carnet, même après un retour', async () => {
     const t = setup(); await t.vestiaire.wake();
     for (const set of ['nuit', 'craie']) expect(await t.vestiaire.receive(await encodeLink({ ...mine, set }))).toEqual({ stashed: false, lost: false });
     await t.settle(); const back = setup({ rows: [...t.memory.rows.values()] }); expect(await back.vestiaire.wake()).toBe(true);
@@ -238,7 +238,7 @@ describe('vestiaire', () => {
     t.memory.full = false; await t.settle(); expect(t.memory.rows.get(DRAFT).creation).toEqual(before);
     t.store.dispatch('setColor', 'corps', 'emeraude'); await t.settle(); expect(t.memory.rows.get(DRAFT).creation.set).toBe('nuit');
   });
-  it('le vestiaire plein refuse de garder, mais met toujours à l’abri la création en cours', async () => {
+  it('le carnet plein refuse de garder, mais met toujours à l’abri la création en cours', async () => {
     const rows = Array.from({ length: LIMIT }, (_, i) => ({ id: `n${i}`, name: `N${i}`, date: i, creation: { ...mine, design: { ...mine.design, nom: `N${i}` } }, file: null }));
     const t = setup({ rows }); await t.vestiaire.wake(); t.store.dispatch('applyExample', 'aube');
     await expect(t.vestiaire.keep()).rejects.toThrow(/plein/); expect((await t.vestiaire.open('n3')).stashed).toBe(true); expect(t.vestiaire.items).toHaveLength(LIMIT + 1);
@@ -250,22 +250,22 @@ describe('vestiaire', () => {
     t.memory.full = false; t.store.dispatch('applyExample', 'aube'); await t.settle(); expect(t.vestiaire.retained).toBe(true);
   });
   it('remet les créations supprimées, de la dernière à la première', async () => {
-    const t = setup(); await t.vestiaire.wake(); const a = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube'); const b = await t.vestiaire.keep();
-    await t.vestiaire.remove(a.id); await t.vestiaire.remove(b.id); expect(t.vestiaire.removed.id).toBe(b.id);
-    await t.vestiaire.restore(); expect(t.vestiaire.removed.id).toBe(a.id); await t.vestiaire.restore(); expect(t.vestiaire.removed).toBeNull(); expect(t.vestiaire.items).toHaveLength(2);
+    const t = setup(); await t.vestiaire.wake(); const { page: a } = await t.vestiaire.keep(); t.store.dispatch('applyExample', 'aube'); const { page: b } = await t.vestiaire.keep();
+    await t.vestiaire.remove(a.id); await t.vestiaire.remove(b.id); expect(t.vestiaire.removed.page.id).toBe(b.id);
+    await t.vestiaire.restore(); expect(t.vestiaire.removed.page.id).toBe(a.id); await t.vestiaire.restore(); expect(t.vestiaire.removed).toBeNull(); expect(t.vestiaire.items).toHaveLength(2);
   });
   it('suit ce qui se passe dans un autre onglet', async () => {
-    const t = setup(); await t.vestiaire.wake(); const { id } = await t.vestiaire.keep();
+    const t = setup(); await t.vestiaire.wake(); const { page: { id } } = await t.vestiaire.keep();
     await t.memory.other((rows) => { rows.set('z', { ...rows.get(id), id: 'z', name: 'Ailleurs', date: 9e12 }); }); expect(t.vestiaire.items.map((i) => i.name)).toEqual(['Ailleurs', 'Robe garance']);
-    t.memory.rows.delete(id); await expect(t.vestiaire.rename(id, 'Revenante')).rejects.toThrow(/plus dans le vestiaire/); expect(t.memory.rows.has(id)).toBe(false);
+    t.memory.rows.delete(id); await expect(t.vestiaire.rename(id, 'Revenante')).rejects.toThrow(/plus dans le carnet/); expect(t.memory.rows.has(id)).toBe(false);
   });
   it('un brouillon dont le logo ne s’ouvre plus est rangé, pas écrasé', async () => {
     const t = setup({ rows: [{ id: DRAFT, date: 5, creation: { ...mine, logo: { kind: 'fichier' } }, file: 'casse' }] });
-    expect(await t.vestiaire.wake()).toBe(false); expect(t.vestiaire.items).toHaveLength(1); expect(t.vestiaire.items[0].file).toBe('casse');
+    expect(await t.vestiaire.wake()).toBe(false); expect(t.vestiaire.items).toHaveLength(1); expect(t.vestiaire.items[0].versions[0].file).toBe('casse');
   });
   it('un lien ouvert pendant le réveil l’emporte, et la création précédente est rangée', async () => {
     const t = setup({ rows: [{ id: DRAFT, date: 5, creation: { ...mine, design: PASSAGES[3].design }, file: null }] }), code = await encodeLink({ ...mine, set: 'nuit' });
-    await Promise.all([t.vestiaire.wake(), t.vestiaire.receive(code)]); expect(t.store.get().set).toBe('nuit'); expect(t.vestiaire.items.map((i) => i.creation.design)).toEqual([PASSAGES[3].design]);
+    await Promise.all([t.vestiaire.wake(), t.vestiaire.receive(code)]); expect(t.store.get().set).toBe('nuit'); expect(t.vestiaire.items.map((i) => worn(i).design)).toEqual([PASSAGES[3].design]);
   });
   it('un lien abîmé ne touche à rien', async () => {
     const t = setup(); await t.vestiaire.wake(); t.store.dispatch('applyExample', 'aube'); const before = t.store.get();
@@ -290,7 +290,7 @@ describe('vestiaire', () => {
   it('un brouillon arrivé trop tard est rangé, pas imposé', async () => {
     const draft = { id: DRAFT, date: 5, creation: { ...mine, design: PASSAGES[3].design }, file: null };
     const t = setup({ rows: [draft] }), waking = t.vestiaire.wake(); t.store.dispatch('applyExample', 'mariee'); const now = creationOf(t.store.get());
-    expect(await waking).toBe(false); expect(creationOf(t.store.get())).toEqual(now); expect(t.vestiaire.items[0].creation.design).toEqual(PASSAGES[3].design);
+    expect(await waking).toBe(false); expect(creationOf(t.store.get())).toEqual(now); expect(worn(t.vestiaire.items[0]).design).toEqual(PASSAGES[3].design);
     expect(t.vestiaire.items[0].id).not.toBe(DRAFT); await t.settle(); expect(t.memory.rows.get(DRAFT).creation.design).toEqual(PASSAGES[5].design); expect(t.memory.rows.size).toBe(2);
   });
 });

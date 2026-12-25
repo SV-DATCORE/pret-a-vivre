@@ -1,0 +1,120 @@
+/* Le carnet de créations : un cahier d'atelier posé sur le drap garance. L'image vient de Blender ; ces mesures disent où y sont les pages. */
+.carnet {
+  --haut: min(100dvh - 128px, (100vw - 40px) * 0.657); --large: calc(var(--haut) * 0.76087); /* une page : 21 cm sur 27,6 */
+  --image-l: calc(var(--large) * 3.5857); --image-h: calc(var(--haut) * 1.30435); --decale: -18px;
+  width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #652b2f; color: var(--encre);
+}
+.carnet::backdrop { background: #3b1418; }
+.cn-table { position: absolute; inset: 0; display: grid; place-items: center; }
+.cn-table::before { content: ""; position: absolute; left: 50%; top: calc(50% + var(--decale)); width: var(--image-l); height: var(--image-h); transform: translate(-50%, -50%); background: var(--cahier) center / 100% 100%; mask: linear-gradient(90deg, transparent, #000 6% 94%, transparent), linear-gradient(transparent, #000 7% 93%, transparent); mask-composite: intersect; }
+.cn-cahier { position: relative; width: calc(var(--large) * 2); height: var(--haut); top: var(--decale); font-size: clamp(12.5px, var(--large) / 35, 19px); }
+.cn-page { position: absolute; top: 0; width: 50%; height: 100%; }
+.cn-page.gauche { left: 0; } .cn-page.droite { left: 50%; }
+
+/* La feuille qui tourne : la même image, la même place, découpée en bandes. */
+.cn-vol { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.cn-vol[hidden], .cn-ombre[hidden], .cn-modele[hidden] { display: none; }
+.cn-ombre { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+.cn-modele { position: absolute; left: 0; top: -12%; z-index: 3; width: 100%; height: 124%; pointer-events: none; }
+.cn-bande { position: absolute; left: 0; top: 0; height: 100%; overflow: hidden; transform-origin: 0 0; will-change: transform; contain: strict; }
+.cn-bande > div { position: absolute; inset: 0; }
+.cn-papier { position: absolute; top: 0; width: var(--large); height: 100%; background: var(--cahier) calc((var(--large) - var(--image-l) / 2)) calc((var(--haut) - var(--image-h)) / 2) / var(--image-l) var(--image-h) no-repeat; }
+.cn-papier.droite { background-position-x: calc(var(--image-l) / -2); }
+
+/* --- Ce qui est écrit --- */
+.cn-feuille { height: 100%; display: flex; flex-direction: column; gap: 1.05em; padding: 2.4em 2.3em 2em; line-height: 1.4; }
+.droite > .cn-feuille { padding-left: 2.9em; } .gauche > .cn-feuille { padding-right: 2.9em; }
+.carnet .cn-petit { color: #5a4a50; font-size: 0.86em; line-height: 1.42; }
+.cn-main { font-family: "Playwrite FR Trad", var(--texte); font-weight: 200; font-size: 1.02em; line-height: 2.05; }
+.carnet .bouton { min-height: 2.6em; padding: 0.5em 1.1em; font-size: 0.95em; }
+.carnet .bouton.clair { background: rgb(255 255 255 / 0.55); } .carnet .bouton.clair:hover { background: var(--encre); }
+.carnet .bouton.cn-lien { min-height: 44px; padding: 0 0.6em; background: none; color: var(--sur); text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+
+.cn-garde { display: grid; align-content: center; gap: 1.5em; height: 100%; }
+.cn-enseigne { font: 200 5.6em/0.9 var(--titre); text-transform: uppercase; text-wrap: balance; color: var(--garance); }
+.cn-garder { display: grid; justify-items: start; gap: 0.8em; padding-top: 1.2em; border-top: 1px solid rgb(29 13 20 / 0.28); }
+.cn-vide { margin: auto 0; }
+.cn-grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 1em 1.1em; height: 100%; margin: 0; padding: 0; list-style: none; }
+.cn-grille li { min-height: 0; }
+.cn-vignette { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: start; width: 100%; height: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: inherit; }
+.cn-vignette :is(img, .cn-sans) { height: 100%; width: auto; max-width: 100%; aspect-ratio: 3 / 4; object-fit: cover; margin-bottom: 0.4em; box-shadow: 0 1px 2px rgb(40 16 20 / 0.35), 0 0 0 3px #fffdf9; transition: transform 0.25s; }
+.cn-vignette:hover :is(img, .cn-sans) { transform: rotate(-1.2deg) translateY(-2px); }
+.cn-vignette b { max-width: 100%; margin-top: 0.35em; overflow: hidden; font-size: 0.86em; font-weight: 700; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.cn-vignette span:last-child { color: #5a4a50; font-size: 0.76em; }
+.cn-sans { display: block; background: var(--perle); }
+
+.cn-tete { display: grid; gap: 0.2em; }
+.carnet input.cn-nom { min-height: 0; padding: 0 0 0.06em; border: 0; border-bottom: 1px dashed transparent; background: none; font: 250 3.1em/1.02 var(--titre); text-transform: uppercase; text-overflow: ellipsis; }
+.carnet input.cn-nom:hover { border-bottom-color: rgb(29 13 20 / 0.4); }
+.carnet input.cn-nom:focus { border-bottom-color: var(--garance); box-shadow: none; }
+
+/* Un tirage bâti sur la page, à points rouges. */
+.cn-photo { display: flex; flex-direction: column; gap: 0.7em; min-height: 0; flex: 1; margin: 0; }
+.cn-tirage { position: relative; flex: 1; min-height: 0; align-self: center; aspect-ratio: 3 / 4; max-width: 100%; }
+.cn-tirage :is(img, .cn-sans) { display: block; width: 100%; height: 100%; object-fit: cover; border: 0.45em solid #fffdf9; box-shadow: 0 1px 1px rgb(40 16 20 / 0.28), 0 6px 14px -6px rgb(40 16 20 / 0.45); }
+.cn-tirage, .cn-dessin { rotate: -0.7deg; }
+.cn-tirage::before, .cn-tirage::after, .cn-dessin::before, .cn-dessin::after { content: ""; position: absolute; z-index: 1; top: 0.2em; width: 2.5em; height: 2px; background: repeating-linear-gradient(90deg, #a81226 0 0.62em, transparent 0.62em 0.94em); box-shadow: 0 1px 1px rgb(40 16 20 / 0.25); }
+.cn-tirage::before, .cn-dessin::before { left: -0.5em; rotate: -42deg; top: 0.55em; } .cn-tirage::after, .cn-dessin::after { right: -0.5em; rotate: 42deg; top: 0.55em; }
+.cn-photo figcaption { display: flex; flex-wrap: wrap; gap: 0.1em 0.9em; align-items: baseline; font-size: 0.92em; }
+.cn-photo figcaption span { color: #5a4a50; } .cn-photo figcaption .cn-porte { color: var(--garance); font-weight: 650; }
+.cn-versions { display: flex; gap: 0.5em; margin: -0.2em; padding: 0.2em; overflow-x: auto; scrollbar-width: none; }
+.cn-versions button { position: relative; flex: none; width: 3.1em; padding: 0; border: 0; background: none; font-size: inherit; }
+.cn-versions :is(img, .cn-sans) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; opacity: 0.72; }
+.cn-versions span:last-child { display: block; border-bottom: 2px solid transparent; font-size: 0.8em; font-weight: 650; line-height: 1.7; }
+.cn-versions [aria-pressed="true"] img, .cn-versions button:hover img { opacity: 1; }
+.cn-versions [aria-pressed="true"] span:last-child { border-bottom-color: var(--garance); }
+.cn-gestes { display: grid; gap: 0.6em; }
+.cn-suite { display: flex; flex-wrap: wrap; gap: 0.5em; } .cn-suite .bouton { flex: 1 1 auto; }
+.cn-gestes .aide { font-size: 0.82em; } .cn-gestes .aide:empty { display: none; }
+
+.cn-planche { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 1.4em; align-items: start; min-height: 0; }
+.cn-planche:has(.cn-dessin:not([hidden])) { grid-template-columns: 1.15fr 1fr; }
+.cn-dessin { position: relative; justify-self: start; max-width: 100%; }
+.cn-dessin[hidden] { display: none; }
+.cn-dessin img { display: block; max-width: 100%; max-height: 21em; background: #fffdf9; border: 0.4em solid #fffdf9; box-shadow: 0 1px 1px rgb(40 16 20 / 0.28), 0 6px 14px -6px rgb(40 16 20 / 0.45); }
+.cn-tissus { display: grid; gap: 0.7em; } .cn-tissus h3 { font-size: 1em; font-weight: 700; }
+.cn-tissus ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8em 0.5em; margin: 0; padding: 0; list-style: none; }
+.cn-planche:has(.cn-dessin:not([hidden])) ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cn-tissus li { display: grid; gap: 0.3em; } .cn-tissus li span { font-size: 0.84em; line-height: 1.25; }
+.cn-coupon { display: block; width: 4.4em; max-width: 100%; filter: drop-shadow(0 1px 1.5px rgb(40 16 20 / 0.4)); }
+.cn-coupon i { display: block; aspect-ratio: 1; background: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.13) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(0 0 0 / 0.13) 0 1px, transparent 1px 3px), var(--teinte); }
+/* Les lignes suivent l'écriture : l'interligne du texte est celui du papier. */
+.cn-notes { flex: 1; display: grid; min-height: 6.6em; margin-top: auto; }
+.cn-notes textarea { width: 100%; height: 100%; padding: 0; border: 0; resize: none; color: #23315c; background: repeating-linear-gradient(transparent 0 calc(2.05em - 1px), rgb(35 49 92 / 0.28) calc(2.05em - 1px) 2.05em) local; }
+.cn-notes textarea:focus { outline: none; box-shadow: inset 2px 0 0 var(--garance); padding-left: 0.6em; }
+.cn-notes textarea::placeholder { color: #6b6272; }
+.carnet .bouton.cn-oter { align-self: start; min-height: 2.2em; padding: 0; background: none; color: #5a4a50; font-size: 0.86em; font-weight: 550; text-decoration: underline; text-underline-offset: 4px; } .carnet .bouton.cn-oter:hover { color: var(--garance); }
+
+/* --- Autour du cahier --- */
+.carnet .cn-fermer { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); right: 16px; min-height: 44px; background: var(--encre); color: var(--papier); font-size: 0.95rem; }
+.cn-pied { position: absolute; z-index: 4; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 14px; color: var(--sur); font-size: 0.95rem; font-weight: 600; }
+.cn-ou { min-width: 8.5em; text-align: center; font-variant-numeric: tabular-nums; } .cn-pied .bouton[hidden] { display: none; }
+.cn-tourner { width: 44px; height: 44px; padding: 0 0 4px; border: 1px solid rgb(255 233 227 / 0.5); border-radius: 50%; background: none; color: inherit; font-size: 1.6rem; line-height: 1; }
+.cn-tourner:hover:not(:disabled) { background: var(--sur); color: var(--encre); } .cn-tourner:disabled { opacity: 0.35; cursor: default; }
+.carnet .cn-pied :focus-visible { outline-color: var(--sur); box-shadow: none; }
+.cn-mot { position: absolute; z-index: 5; left: 50%; bottom: 66px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); padding: 4px 16px; background: var(--encre); color: var(--papier); font-size: 0.95rem; } .cn-mot span { padding: 9px 0; }
+/* Le coin qu'on soulève. */
+.cn-coin { position: absolute; z-index: 1; bottom: 0; width: 3.4em; height: 3.4em; padding: 0; border: 0; background: none; } .cn-coin.gauche { left: 0; } .cn-coin.droite { right: 0; }
+.cn-coin::after { content: ""; position: absolute; bottom: 0; width: 0; height: 0; transition: width 0.25s, height 0.25s; filter: drop-shadow(0 0 3px rgb(40 16 20 / 0.5)); }
+.cn-coin.droite::after { right: 0; background: linear-gradient(135deg, #f7f0e6 46%, #cfc3b6 50%, #ded5ca 50%); } .cn-coin.gauche::after { left: 0; background: linear-gradient(225deg, #f7f0e6 46%, #cfc3b6 50%, #ded5ca 50%); }
+@media (hover: hover) { .cn-coin:hover::after { width: 1.9em; height: 1.9em; } }
+
+/* --- Une seule page : elle remplit l'écran, et se déroule --- */
+.carnet.seul { --large: 100vw; --haut: 100dvh; }
+.seul .cn-table::before { display: none; }
+.seul .cn-table { background: var(--seule) left center / cover no-repeat; }
+.seul .cn-cahier { top: 0; width: 100vw; height: 100dvh; font-size: 15px; }
+.seul .cn-page.gauche, .seul .cn-coin { display: none; } .seul .cn-page.droite { left: 0; width: 100%; }
+.seul .cn-ombre { left: -100vw; width: 200vw; }
+.seul .cn-papier { background: var(--seule) left center / cover no-repeat; }
+.seul .cn-feuille { gap: 1.5em; overflow-y: auto; padding: max(18px, env(safe-area-inset-top)) max(18px, (100vw - 620px) / 2) 96px max(26px, (100vw - 620px) / 2); overscroll-behavior: contain; }
+.seul .cn-papier > .cn-feuille { height: auto; overflow: visible; transform: translateY(var(--descente, 0)); }
+.seul .cn-feuille > * { flex: none; }
+.seul .cn-enseigne { font-size: 4em; padding-right: 1.2em; } .seul .cn-tete { padding-right: 3.4em; } .seul input.cn-nom { font-size: 2.3em; }
+.seul .cn-grille { height: auto; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-template-rows: none; } .seul .cn-vignette { height: auto; grid-template-rows: auto; } .seul .cn-vignette :is(img, .cn-sans) { width: 100%; height: auto; }
+.seul .cn-tirage { flex: none; width: min(100% - 1em, 56dvh); } .seul .cn-versions button { width: 48px; }
+.seul .cn-notes { min-height: 9em; } .seul .cn-notes textarea { font-size: 16px; }
+.carnet.seul .bouton { min-height: 44px; } .carnet.seul .bouton.cn-oter { min-height: 44px; }
+.seul .cn-pied { bottom: 0; padding: 7px 0 max(7px, env(safe-area-inset-bottom)); background: #652b2f; }
+.cn-fermer b { display: none; font-size: 1.7rem; font-weight: 300; line-height: 1; } .seul .cn-fermer b { display: block; } .seul .cn-fermer span { display: none; }
+.carnet.seul .cn-fermer { top: max(10px, env(safe-area-inset-top)); right: 10px; width: 44px; padding: 0 0 3px; }

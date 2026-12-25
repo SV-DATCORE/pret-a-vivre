@@ -1,5 +1,5 @@
 // Fabrique et enregistre les quatre fichiers, pour la création, un maillot et deux passages de la collection : node scripts/telecharge.mjs dossier [adresse]
-// Ou, pour des tenues du vestiaire, l'image, le modèle 3D et la fiche designer : node scripts/telecharge.mjs dossier adresse tailleur,plissee…
+// Ou, pour des tenues de référence, l'image, le modèle 3D et la fiche designer : node scripts/telecharge.mjs dossier adresse tailleur,plissee…
 import { statSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { TENUES } from './tenues.mjs';
@@ -10,7 +10,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const faults = [], files = [];
 
 // Chaque tenue a sa page : toutes se fabriquent en même temps.
-async function produce(tag, { title, type, tenue, labels = ['Image', 'Vidéo', 'Modèle 3D', 'Logo'] } = {}) {
+async function produce(tag, { title, type, tenue, labels = ['Image', 'Vidéo', 'Modèle 3D', 'Griffe'] } = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && faults.push(`${tag} ${m.type()} ${m.text().slice(0, 300)}`));
   page.on('pageerror', (e) => faults.push(`${tag} ERREUR ${e.message}`));

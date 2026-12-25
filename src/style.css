@@ -34,9 +34,9 @@ h1, h2 { font-family: var(--titre); font-weight: 200; text-wrap: balance; }
 .outil svg { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .outil .libelle-long { display: none; }
 .outil.large { display: none; }
-.ruban { grid-area: ruban; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 36px; color: var(--sur); }
+.ruban { grid-area: ruban; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 36px; color: var(--sur); }
 /* Le même fil que dans la visite, avec un nœud par étape. */
-.ruban::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; bottom: 7px; height: 1px; background: currentColor; opacity: 0.45; }
+.ruban::before { content: ""; position: absolute; left: 16.67%; right: 16.67%; bottom: 7px; height: 1px; background: currentColor; opacity: 0.45; }
 .etape { position: relative; min-height: 36px; padding: 2px 2px 14px; border: 0; background: none; color: inherit; font-weight: 500; font-size: 0.82rem; }
 .etape::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: currentColor; transition: transform 0.3s; }
 .etape:hover::after { transform: scale(1.35); }
@@ -140,7 +140,7 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 
 /* Placement du logo */
 .titre-modele { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 6px; }
-.titre-modele :is(.modeles, .aide) { grid-column: 1 / -1; }
+.titre-modele :is(.modeles, .aide, .groupe) { grid-column: 1 / -1; }
 .porte .choix > span, .modeles .choix > span { padding: 2px 1px; min-height: 26px; font-size: 0.72rem; }
 .modeles .rangee { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .modeles .choix > span { font-size: clamp(0.64rem, 2.75vw, 0.73rem); }
@@ -162,6 +162,7 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
   .onglets .choix > span, .coupes .choix > span, .angles .bouton { font-size: 0.66rem; }
 }
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.duo:has(> [hidden]) { grid-template-columns: 1fr; }
 .duo .bouton { min-height: 30px; padding: 4px 6px; }
 .reglages { scroll-margin: 8px 0 48px; display: grid; gap: 8px; padding: 8px; border: 1px solid var(--trait); background: #fff; }
 .entre { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

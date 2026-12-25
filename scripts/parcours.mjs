@@ -56,19 +56,19 @@ async function tour() {
 
 async function fitting() {
   const { page, shot, overflow, press, select } = await visit();
-  await press('Aller droit à l’atelier');
+  await press('Aller à l’atelier');
   await page.waitForFunction(() => window.store.get().step === 'tenue', null, { timeout: 60000 });
-  await press('Griffe'); await page.waitForTimeout(5000); await shot(2);
+  await select('Finitions'); await select('Griffe'); await press('Écrire un nom'); await page.waitForTimeout(5000); await shot(2);
   await press('Poser sur la tenue'); await page.waitForTimeout(1600); await shot(3); await page.waitForTimeout(3800); await shot(4);
   faults.push(...(await overflow()).map((x) => `déborde (tenue) ${x}`));
   // L'atelier s'ouvre sur une robe : la suite se joue sur la chemise.
   await select('Chemise'); await page.waitForFunction(() => !window.studio.timeline.busy);
   await select('Style');
   await select('Ample');
-  await select('Tissus'); await select('Lin'); await select('Style');
-  await select('Passepoil');
-  await page.waitForTimeout(1900);
-  await shot('4-style');
+  await select('Tissus'); await select('Lin');
+  await select('Finitions'); await select('Garnitures'); await select('Passepoil'); await page.waitForTimeout(1900); await shot('4-finitions');
+  faults.push(...(await overflow()).map((x) => `déborde (finitions) ${x}`));
+  await select('Style'); await page.waitForTimeout(600); await shot('4-style');
   faults.push(...(await overflow()).map((x) => `déborde (style) ${x}`));
   const download = page.waitForEvent('download');
   await press('Télécharger la fiche designer');
@@ -99,7 +99,7 @@ async function fitting() {
   })) faults.push('Robe mal habillée');
   if (await page.getByRole('radio', { name: 'Rentré', exact: true }).isVisible()) faults.push('La robe propose encore de se rentrer');
   faults.push(...(await overflow()).map((x) => `déborde (robe) ${x}`));
-  await select('Chemise'); await select('Cintrée'); await select('Tissus'); await select('Popeline'); await select('Style'); await select('Contraste');
+  await select('Chemise'); await select('Cintrée'); await select('Tissus'); await select('Popeline'); await select('Finitions'); await select('Contraste');
   await page.waitForTimeout(2100);
   await press('Lancer le défilé');
   await page.waitForFunction(() => window.store.get().step === 'defile' && window.studio.runway.open === 1);

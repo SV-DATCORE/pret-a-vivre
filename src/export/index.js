@@ -12,7 +12,7 @@ export const FORMATS = {
   rendu: { label: 'Photo réaliste', get detail() { const { w, h } = photoSize(); return `PNG, ${w} × ${h}`; }, busy: 'La lumière se calcule', run: exportRender, suffix: 'photo-realiste', cancelable: true },
   video: { label: 'Vidéo', detail: 'MP4 vertical, environ 10 s', busy: 'Tournage de la vidéo', run: exportVideo, suffix: 'defile', cancelable: true },
   modele: { label: 'Modèle 3D', detail: 'GLB animé', busy: 'Assemblage du modèle 3D', run: exportModel, suffix: 'modele-3d' },
-  logo: { label: 'Logo', detail: 'PNG transparent', busy: 'Découpe du logo', run: exportLogo, suffix: 'logo' },
+  logo: { label: 'Griffe', detail: 'PNG transparent', busy: 'Découpe de la griffe', run: exportLogo, suffix: 'logo' },
 };
 
 export async function download({ studio, store, format, look = null, title, options, onProgress, recorder, signal }) {
