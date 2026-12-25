@@ -1,4 +1,4 @@
-// Étape Griffe : importer un logo, écrire un nom ou prendre l'exemple, puis choisir broderie ou impression.
+// Le tambour, d'où sort la griffe : importer un logo, écrire un nom ou prendre l'exemple, puis choisir broderie ou impression.
 import { FINISHES, FONTS, hexOf } from '../../config.js';
 import { prepareLogo } from '../../logo/pipeline.js';
 import { realStitchCount } from '../../logo/stitches.js';
@@ -27,13 +27,13 @@ export function createLogoPanel({ store, studio, pickFile, go, spoolPicker, noti
   fonts.set(draft.font); spools.set(draft.thread);
   const extra = h('div', { class: 'suite', hidden: true }, fonts.root, spools.root);
   const field = h('input', {
-    type: 'text', id: 'nom-logo', maxlength: String(MAX_TEXT), autocomplete: 'organization', placeholder: 'Le nom de votre marque',
+    type: 'text', id: 'nom-logo', maxlength: String(MAX_TEXT), autocomplete: 'organization', placeholder: 'Votre nom, ou celui de votre maison',
     onInput: (e) => { edit({ text: e.target.value }); extra.hidden = !e.target.value.trim(); },
   });
   const finish = choices({ legend: 'Technique', kind: 'bascule', options: Object.entries(FINISHES).map(([id, label]) => ({ id, label })), onChange: (finition) => store.dispatch('setDesign', { finition }) });
   const count = h('p', { class: 'compteur' });
   const root = h('div', { class: 'panneau' },
-    h('h2', { tabindex: '-1' }, 'Votre griffe'),
+    h('h2', { tabindex: '-1' }, 'Votre griffe'), h('p', { class: 'aide' }, 'La signature de votre maison : un nom ou un logo, brodé ou imprimé sur la tenue.'),
     h('div', { class: 'import' }, button('Importer un logo', pickFile, 'plein'), h('p', { class: 'aide' }, 'PNG, JPG, WebP ou SVG, 8 Mo maximum. Le fichier reste sur votre appareil.')),
     h('div', { class: 'champ' }, h('label', { for: 'nom-logo' }, 'Ou écrivez votre nom'), field), extra,
     finish.root,

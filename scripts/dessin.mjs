@@ -15,7 +15,8 @@ async function atelier(tag, options = {}, hash = '#tenue') {
   return page;
 }
 const table = (page) => page.locator('.table-coupe'), design = (page) => page.evaluate(() => window.store.get().design), type = async (page) => (await design(page)).type;
-const open = async (page) => { await page.locator('.dessin-porte button:has-text("Retoucher la coupe"), button:has-text("Coudre d’après mon dessin")').filter({ visible: true }).first().click(); await page.waitForSelector('.table-coupe[open]'); };
+const drawn = (name) => /^dessin-\w+$/.test(name); // chaque tenue dessinée porte son propre nom, gardé par le carnet
+const open = async (page) => { await page.locator('.dessin-porte button:has-text("Retoucher la coupe"), button:has-text("Coudre mon dessin")').filter({ visible: true }).first().click(); await page.waitForSelector('.table-coupe[open]'); };
 const shown = (page) => page.waitForSelector('.tc-travail:not([hidden])', { timeout: 30000 });
 const give = async (page, name) => { await table(page).locator('input[type=file]').setInputFiles(drawing(name)); await shown(page); await settledTable(page); await page.waitForTimeout(300); };
 // La table lumineuse a son propre contrôle (lumineuse.mjs) : ici, on la passe.
@@ -75,10 +76,10 @@ const cases = {
     await page.getByLabel(/^Tissu, proche du fil/).first().uncheck({ force: true }); await page.waitForTimeout(700); check('retirer une couleur change le contour', (await thread()) !== whole); await page.screenshot({ path: `${dir}/table-couleur.png` });
     await page.getByLabel(/^Tissu, proche du fil/).first().check({ force: true }); await page.waitForTimeout(700);
     await page.locator('#tc-ampleur').fill('115'); await page.waitForTimeout(300); await page.screenshot({ path: `${dir}/table-reglages.png` }); await sew(page);
-    check('la robe est portée', (await type(page)) === 'dessin-1', await type(page));
+    check('la robe est portée', drawn(await type(page)), await type(page));
     const fils = await page.evaluate(() => { const { corps } = window.store.get().design; window.store.dispatch('setDesign', { corps: corps === 'garance' ? 'sapin' : 'garance' }); return corps; }); await page.waitForTimeout(1500);
     await page.screenshot({ path: `${dir}/table-reteinte.png` }); check('elle change de couleur', fils !== (await design(page)).corps);
-    await page.getByRole('button', { name: 'Griffe', exact: true }).first().click(); await page.waitForTimeout(2500); await page.screenshot({ path: `${dir}/table-griffe.png` });
+    await page.evaluate(() => { location.hash = '#logo'; }); await page.waitForTimeout(2500); await page.screenshot({ path: `${dir}/table-griffe.png` });
     await page.close();
   },
   async telephone() {
@@ -89,7 +90,7 @@ const cases = {
     const small = await page.evaluate(() => [...document.querySelectorAll('.table-coupe button, .table-coupe input[type=range]')].filter((b) => b.offsetParent && !b.matches('.tc-epingle, .tc-viseur')).map((b) => [b.textContent || b.id, Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 40)); check('les boutons se touchent bien', small.length === 0, JSON.stringify(small));
     await page.locator('.tc-cote').evaluate((n) => { n.scrollTop = 1e4; document.querySelector('.table-coupe').scrollTop = 1e4; }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/tel-3.png` });
     await sew(page); await page.waitForTimeout(800); await page.screenshot({ path: `${dir}/tel-4.png` });
-    check('l’ensemble est porté avec son pantalon', (await design(page)).bottom === 'trousers' && (await type(page)) === 'dessin-1', JSON.stringify(await design(page)));
+    check('l’ensemble est porté avec son pantalon', (await design(page)).bottom === 'trousers' && drawn(await type(page)), JSON.stringify(await design(page)));
     await page.close();
   },
   // La photo prise du téléphone, touchée du pouce, puis comparée à la tenue cousue.
@@ -141,9 +142,9 @@ const cases = {
   async annuler() {
     const page = await atelier('annuler'), seen = [await type(page)];
     for (const name of ['plat', 'technique', 'trait', 'ensemble', 'plat']) { await open(page); await give(page, name); await sew(page); seen.push(await type(page)); }
-    check('cinq tenues se suivent', seen.slice(1).join() === [1, 2, 3, 4, 5].map((n) => `dessin-${n}`).join(), seen.join());
+    check('cinq tenues se suivent', seen.slice(1).every(drawn) && new Set(seen).size === 6, seen.join());
     for (let i = 0; i < 5; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(500); } check('annuler ramène à la première tenue', (await type(page)) === seen[0], await type(page));
-    for (let i = 0; i < 5; i++) { await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(500); } check('rétablir rend la dernière', (await type(page)) === 'dessin-5', await type(page)); await page.screenshot({ path: `${dir}/annuler.png` });
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(500); } check('rétablir rend la dernière', (await type(page)) === seen[5], await type(page)); await page.screenshot({ path: `${dir}/annuler.png` });
     await page.close();
   },
   async depot() {
@@ -161,7 +162,8 @@ const cases = {
   film: () => files('film', 'plat', ['Vidéo']),
   realiste: () => files('réaliste', 'ensemble', ['Photo réaliste']),
 };
-await Promise.all(Object.entries(cases).filter(([name]) => !only.length || only.includes(name)).map(([name, run]) => run().catch((e) => check(name, false, e.message.split('\n').slice(0, 2).join(' ')))));
+// Une page à la fois : neuf ateliers ouverts ensemble saturent la mémoire et faussent les attentes.
+for (const [name, run] of Object.entries(cases).filter(([key]) => !only.length || only.includes(key))) await run().catch((e) => check(name, false, e.message.split('\n').slice(0, 2).join(' ')));
 await browser.close();
 process.stdout.write(faults.length ? `${faults.length} défaut(s)\n` : 'Tout est bon.\n');
 process.exitCode = faults.length ? 1 : 0;

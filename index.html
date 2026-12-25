@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>%NOM%, atelier de haute couture en 3D</title>
-  <meta name="description" content="Suivez le fil rouge d’une maison de couture, de la toile au podium, puis habillez votre mannequin en 3D. Importez un dessin ou une photo : la tenue se coud sous vos yeux. Coupe, matière, couleurs, griffe brodée et défilé. Fiche designer, image, vidéo et modèle 3D à télécharger.">
+  <meta name="description" content="Votre création prend vie. Posez le dessin ou la photo d’une tenue : la maison la coupe, la coud et la fait défiler sur un mannequin en 3D. Ou partez d’une de nos pièces : coupe, matière, couleurs, finitions. Fiche designer, patron à coudre, image, vidéo et modèle 3D à télécharger.">
   <link rel="license" href="./licences.txt">
   <meta name="theme-color" content="#8f0a1a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23a50a1b'/%3E%3Cpath d='M3 25C9 25 9 12 16 9' fill='none' stroke='%23ffe5df' stroke-width='1.6'/%3E%3Cpath d='M22 3 10 29' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='19.4' cy='8.7' rx='1' ry='2.9' transform='rotate(24.8 19.4 8.7)' fill='%23a50a1b'/%3E%3C/svg%3E">
@@ -44,20 +44,20 @@
     <section class="accueil" id="accueil">
       <h1 class="invisible" tabindex="-1">%NOM%, atelier de haute couture en 3D</h1>
       <article class="halte" data-halte="seuil">
-        <h2 class="voix">Suivez le fil.</h2>
-        <p>Une maison de couture se visite ici, du premier point au podium. Au bout, un buste attend votre pièce.</p>
+        <h2 class="voix">Votre création prend vie.</h2>
+        <p>Posez le dessin ou la photo d’une tenue : la maison la coupe, la coud et la fait défiler.</p>
         <div class="appels">
-          <button type="button" class="bouton lumiere" data-vers="aiguille">Entrer dans la maison</button>
-          <button type="button" class="bouton trait" data-etape="tenue">Aller droit à l’atelier</button>
+          <button type="button" class="bouton lumiere" data-dessin>Coudre mon dessin</button>
+          <button type="button" class="bouton trait" data-vers="aiguille">Visiter la maison</button>
         </div>
       </article>
       <article class="halte" data-halte="aiguille">
-        <h2 class="voix">Tout part d’une aiguille.</h2>
-        <p>Son chas est assez haut pour qu’on y passe debout. De l’autre côté, les robes sont encore blanches.</p>
+        <h2 class="voix">Après le trait, l’aiguille.</h2>
+        <p>Son chas est assez haut pour qu’on y passe debout. De l’autre côté, le dessin a pris du volume, mais les robes sont encore blanches.</p>
       </article>
       <article class="halte" data-halte="toile">
         <h2 class="invisible">La toile</h2>
-        <p>Avant la soie, on monte la robe en coton écru et on la bâtit au fil rouge. Cette première version s’appelle une toile.</p>
+        <p>Avant la soie, on monte la robe en coton écru et on la bâtit au fil rouge. Cette première version s’appelle une toile&nbsp;: votre dessin passera par là.</p>
       </article>
       <article class="halte" data-halte="couleur">
         <h2 class="invisible">La couleur</h2>
@@ -73,10 +73,10 @@
       </article>
       <article class="halte" data-halte="atelier">
         <h2 class="invisible">La vôtre</h2>
-        <p>Le buste est nu. Robe, tunique, chemise, polo, maillot ou <span class="lie">T-shirt&nbsp;:</span> choisissez la pièce, sa coupe, sa matière et ses couleurs. Ou posez votre dessin : il est coupé, monté et teint sur le mannequin.</p>
+        <p>Le buste est nu : il attend votre création. Posez votre dessin, ou partez d’une pièce de la maison et choisissez sa coupe, sa matière, ses couleurs et ses finitions.</p>
         <div class="appels">
-          <button type="button" class="bouton lumiere" data-etape="tenue">Ouvrir l’atelier</button>
-          <button type="button" class="bouton trait" data-dessin>Coudre mon dessin</button>
+          <button type="button" class="bouton lumiere" data-dessin>Coudre mon dessin</button>
+          <button type="button" class="bouton trait" data-etape="tenue">Ouvrir l’atelier</button>
           <button type="button" class="bouton trait" data-vers="seuil">Revoir la visite</button>
         </div>
       </article>

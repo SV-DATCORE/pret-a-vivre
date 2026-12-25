@@ -1,4 +1,5 @@
 // Une création entière dans l'adresse d'une page. Rien ne passe par un serveur : la partie après le # ne quitte pas le navigateur.
+import { isImported } from '../garment/models.js';
 import { cleanCreation, withoutCloth } from './creation.js';
 import { GRIDS, packArt, unpackArt } from './griffe.js';
 
@@ -41,6 +42,7 @@ export const addressFor = (code, { origin, pathname }) => `${origin}${pathname}#
 export async function encodeLink(raw, art) {
   const read = cleanCreation(raw), creation = read && withoutCloth(read);
   if (!creation) throw new Error('Cette pièce ne peut pas encore voyager dans un lien.');
+  if (isImported(creation.design.type)) throw new Error('Une tenue née d’un dessin est trop grande pour un lien. Elle reste dans votre carnet ; pour l’envoyer, téléchargez son image, sa vidéo ou son modèle 3D au Défilé.');
   const text = new TextEncoder().encode(JSON.stringify(creation)), head = [text.length >> 8, text.length & 255];
   const seal = async (extra) => VERSION + toText(await collect(through(Uint8Array.from([...head, ...text, ...extra]), new CompressionStream(FORMAT))));
   if (creation.logo.kind !== 'fichier') return seal([]);
@@ -57,7 +59,7 @@ export async function decodeLink(code) {
   try {
     const bytes = await collect(through(toBytes(code.slice(1)), new DecompressionStream(FORMAT)), MOST_BYTES), end = 2 + ((bytes[0] << 8) | bytes[1]);
     const creation = cleanCreation(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(2, end))));
-    if (!creation || bytes.length < end) throw new Error(BROKEN);
+    if (!creation || isImported(creation.design.type) || bytes.length < end) throw new Error(BROKEN);
     return { creation: withoutCloth(creation), art: creation.logo.kind === 'fichier' ? unpackArt(bytes.slice(end)) : null };
   } catch (e) { throw new Error(BROKEN, { cause: e }); }
 }

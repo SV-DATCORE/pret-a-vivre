@@ -5,12 +5,14 @@ import { ANIMATIONS, MANNEQUINS, SETS } from '../../config.js';
 import { FORMATS } from '../../export/index.js';
 import { button, choices, h } from '../dom.js';
 import { createSilhouettePicker } from './silhouettes.js';
-import { createKeepBlock } from './vestiaire.js';
+import { createKeepBlock } from './garder.js';
 
 const FOLLOW = 'Suivre ma tête avec la caméra', UNFOLLOW = 'Arrêter la caméra';
 
+// Le patron ne sort pas d'un tournage : il a sa propre fenêtre.
+const ROWS = { ...FORMATS, patron: { label: 'Patron à coudre', detail: 'PDF à l’échelle 1, avec le métrage' } };
 export const downloadRows = (onPick, label) => h('div', { class: 'telechargements', role: 'group', 'aria-label': label },
-  Object.entries(FORMATS).map(([id, f]) => h('button', { type: 'button', class: 'fichier', onClick: () => onPick(id) }, h('b', {}, f.label), h('span', {}, f.detail))));
+  Object.entries(ROWS).map(([id, f]) => h('button', { type: 'button', class: 'fichier', onClick: () => onPick(id) }, h('b', {}, f.label), h('span', {}, f.detail))));
 
 // Effet fenêtre, avec ou sans caméra.
 function createWindowControls({ store, windowMode, notify }) {
@@ -39,7 +41,7 @@ function createTrends({ onChange }) {
   };
 }
 
-export function createShowPanel({ store, download, windowMode, notify, go, vestiaire, share }) {
+export function createShowPanel({ store, download, windowMode, notify, go, vestiaire, share, carnet }) {
   const set = (key) => (value) => store.dispatch('set', { [key]: value });
   const move = choices({ legend: 'Mouvement', hideLegend: true, kind: 'bascule mouvements', options: Object.entries(ANIMATIONS).map(([id, label]) => ({ id, label })), onChange: set('animation') });
   const trends = createTrends({ onChange: set('animation') });
@@ -52,7 +54,7 @@ export function createShowPanel({ store, download, windowMode, notify, go, vesti
     })),
   });
   const vitrine = createWindowControls({ store, windowMode, notify });
-  const keeping = createKeepBlock({ vestiaire, share, notify, go });
+  const keeping = createKeepBlock({ vestiaire, share, notify, carnet });
   const root = h('div', { class: 'panneau' }, h('h2', { tabindex: '-1' }, 'Le défilé'), move.root, trends.root, button('Faire défiler la collection', () => go(PARADE), 'clair'), decor.root, keeping.root, body.root, finish.root, vitrine.root,
     h('h3', {}, 'Télécharger'), downloadRows((format) => download({ format }), 'Télécharger votre création'));
   return {

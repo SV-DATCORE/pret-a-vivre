@@ -57,7 +57,7 @@ try {
   check('retour en Matière : rien ne reste en fil de fer', clean);
   await page.keyboard.press('Escape');
   await page.evaluate(() => store.dispatch('set', { step: 'logo' })); await page.waitForTimeout(300);
-  check('étape Griffe : pas d’outils de placement', !(await page.locator('.vue-griffe').isVisible()));
+  check('tambour de la griffe : pas d’outils de placement', !(await page.locator('.vue-griffe').isVisible()));
   check('aucune erreur dans la console', errors.length === 0, errors[0]?.slice(0, 200));
 
   // Au doigt : la griffe ne saute pas quand le doigt se pose, et suit ensuite.

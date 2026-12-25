@@ -1,14 +1,12 @@
-// L'établi : les mesures de chaque pièce portée, les mêmes que les épingles de la scène, au curseur et au clavier ; ses finitions ; et deux versions à comparer.
-import { bottomsOf, isWhole, MODELS, retouchable, retouchOf, vesteDesign, vesteOf, VESTES, drapedDesign } from '../../garment/models.js';
+// L'établi : les mesures de chaque pièce portée, les mêmes que les épingles de la scène, au curseur et au clavier ; et deux versions à comparer.
+import { bottomsOf, isWhole, MODELS, retouchable, retouchOf, vesteDesign, drapedDesign } from '../../garment/models.js';
 import { FIELDS, measured, PIECES } from '../../garment/retouches.js';
-import { nameOf } from '../../garment/souples.js';
 import { valueOf } from '../../studio/epingles.js';
 import { button, choices, h, handOver } from '../dom.js';
-import { createFinishes } from './finitions.js';
+import { NAMES } from './parure.js';
 import { createVersions } from './versions.js';
 import './etabli.css';
 
-const NAMES = { haut: (d) => MODELS[d.type].label, bas: (d) => nameOf(bottomsOf(d)), veste: (d) => VESTES[vesteOf(d)].label };
 const ALONE = { haut: (d) => d, bas: drapedDesign, veste: vesteDesign };
 
 function createSlider({ studio, view, piece, field }) {
@@ -54,14 +52,14 @@ export function createBench({ store, studio, view, host = document.body, ...rest
     const sliders = Object.keys(FIELDS).map((field) => createSlider({ studio, view, piece, field })), title = h('h3', {}), back = button('Coupe d’origine', () => { store.dispatch('retouch', piece, null); handOver(...sliders.map((s) => s.input)); }, 'discret');
     return { piece, sliders, title, back, root: h('section', { class: 'reglages' }, h('div', { class: 'entre' }, title, back), sliders.map((s) => s.root)) };
   });
-  const none = h('p', { class: 'aide' }), finishes = createFinishes({ store, studio, names: NAMES }), versions = createVersions({ store, studio, view, ...rest });
+  const none = h('p', { class: 'aide' }), versions = createVersions({ store, studio, view, ...rest });
   const measures = h('div', { class: 'groupe' }, h('p', { class: 'aide' }, 'Tirez une épingle piquée dans la tenue : l’ourlet, la taille, l’encolure ou la manche suivent votre main.'), groups.map((g) => g.root), none);
-  const tool = choices({ legend: 'Travail à l’établi', hideLegend: true, kind: 'bascule', options: [{ id: 'mesures', label: 'Mesures' }, { id: 'finitions', label: 'Finitions' }, { id: 'versions', label: 'Versions' }], onChange: (outil) => store.dispatch('set', { outil }) });
+  const tool = choices({ legend: 'Travail à l’établi', hideLegend: true, kind: 'bascule', options: [{ id: 'mesures', label: 'Mesures' }, { id: 'versions', label: 'Versions' }], onChange: (outil) => store.dispatch('set', { outil }) });
   return {
-    root: h('div', { class: 'volet' }, tool.root, measures, finishes.root, versions.root),
+    root: h('div', { class: 'volet' }, tool.root, measures, versions.root), compare: versions.compare,
     update(state, before) {
       const { design, outil } = state;
-      tool.set(outil); measures.hidden = outil !== 'mesures'; finishes.root.hidden = outil !== 'finitions'; versions.root.hidden = outil !== 'versions'; finishes.update(state); versions.update(state, before);
+      tool.set(outil); measures.hidden = outil !== 'mesures'; versions.root.hidden = outil !== 'versions'; versions.update(state, before);
       for (const { piece, sliders, title, back, root } of groups) {
         const limits = retouchable(design, piece);
         root.hidden = !Object.keys(limits).length;

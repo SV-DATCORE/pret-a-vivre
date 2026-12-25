@@ -33,6 +33,8 @@ export function createKit(ctx, out) {
     table: (t) => { tone(t, { from: 58, to: 92, peak: 0.16, attack: 0.5, decay: 0.7 }); hiss(t, { type: 'lowpass', from: 220, to: 420, peak: 0.09, attack: 0.6, decay: 0.5 }); tone(t + 1.02, { from: 96, to: 48, peak: 0.24, decay: 0.16 }); },
     lampe: (t) => { [0, 0.09, 0.21, 0.4].forEach((d) => hiss(t + d, { from: 5200, q: 3, peak: 0.04, decay: 0.02 })); tone(t + 0.36, { type: 'triangle', from: 200, peak: 0.022, attack: 0.12, decay: 0.8 }); },
     papier: (t) => { hiss(t, { from: 1800, to: 4600, q: 0.7, peak: 0.1, attack: 0.16, decay: 0.42 }); hiss(t + 0.42, { from: 900, q: 0.8, peak: 0.12, decay: 0.09 }); },
+    // Une page du carnet : elle se soulève, passe, et retombe.
+    page: (t) => { hiss(t, { from: 1500, to: 3900, q: 0.6, peak: 0.075, attack: 0.3, decay: 0.42 }); hiss(t + 0.78, { from: 760, q: 0.7, peak: 0.1, decay: 0.12 }); },
     plomb: (t) => { tone(t, { from: 170, to: 84, peak: 0.2, decay: 0.09 }); hiss(t, { from: 2900, q: 5, peak: 0.05, decay: 0.03 }); },
     trace: (t) => { hiss(t, { from: 3000, to: 5200, q: 6, peak: 0.045, attack: 0.3, decay: 1.4 }); },
     // Une paire de lames : elles glissent, puis se ferment.

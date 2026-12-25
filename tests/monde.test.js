@@ -77,7 +77,7 @@ describe('gestes', () => {
 });
 
 describe('tons', () => {
-  it('suivent la lumière du décor', () => { expect([0, 1, 1.6, 3, 3.6, 5].map(toneAt)).toEqual(['garance', 'garance', 'perle', 'perle', 'nuit', 'nuit']); });
+  it('suivent la lumière du décor', () => { expect([0, 1, 1.6, 3, 3.6, 5].map((t) => toneAt(t))).toEqual(['garance', 'garance', 'perle', 'perle', 'nuit', 'nuit']); });
 });
 
 describe('crinoline', () => {

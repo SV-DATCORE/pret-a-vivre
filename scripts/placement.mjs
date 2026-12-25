@@ -25,7 +25,7 @@ await page.waitForFunction(() => document.body.dataset.ready === 'true', null, {
 await page.evaluate(() => window.store.dispatch('setDesign', { type: 'chemise', zones: ['coeur'] })); await page.waitForTimeout(2500);
 await page.waitForFunction(() => window.store.get().logoId, null, { timeout: 20000 });
 log.push(['habillé', await state()]);
-await page.locator('.onglets .choix', { hasText: 'Griffe' }).click();
+await page.locator('.onglets .choix', { hasText: 'Finitions' }).click(); await page.locator('.bascule .choix', { hasText: 'Griffe' }).click();
 await chip('Cœur'); await page.waitForTimeout(300); await chip('Cœur'); await page.waitForTimeout(2600);
 await page.screenshot({ path: `${dir}/l1.png` });
 let m = await marks();
@@ -46,7 +46,7 @@ await chip('Manche droite'); await page.waitForTimeout(2600); await page.screens
 await press('Retirer'); log.push(['retiré', await state()]);
 await page.locator('.onglets .choix', { hasText: 'Couleurs' }).click(); await page.waitForTimeout(2400); await page.screenshot({ path: `${dir}/l6.png` });
 // Col de la chemise : pointe gauche, pointe droite, puis glissé du cœur vers le col.
-await page.locator('.onglets .choix', { hasText: 'Griffe' }).click();
+await page.locator('.onglets .choix', { hasText: 'Finitions' }).click(); await page.locator('.bascule .choix', { hasText: 'Griffe' }).click();
 await chip('Col gauche'); await page.waitForTimeout(2800); await page.screenshot({ path: `${dir}/l7.png` }); log.push(['col gauche', await state()]);
 await chip('Col droit'); await page.waitForTimeout(2600); await page.locator('#taille-logo').fill('4.5'); await page.locator('#angle-logo').fill('12'); await page.waitForTimeout(400);
 await page.screenshot({ path: `${dir}/l8.png` }); log.push(['col droit', await state()]);

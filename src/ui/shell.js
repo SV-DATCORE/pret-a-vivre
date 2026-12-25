@@ -2,7 +2,9 @@
 import { PARADE } from '../collection.js';
 import { h, svg } from './dom.js';
 
-export const STEPS = [{ id: 'tenue', label: 'Tenue' }, { id: 'logo', label: 'Griffe' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Collection' }];
+export const STEPS = [{ id: 'tenue', label: 'Tenue' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Collection' }];
+// Le tambour, où la griffe se brode : un détour de la tenue, qui garde son adresse sans être une étape.
+export const HOOP = 'logo';
 const NOTICE = 7000, CURTAIN = 1300, VEIL = 620, ARRIVED = 0.8, THREADING = 'On enfile l’aiguille…', PRESSING = 'On repasse la tenue…';
 const TORN = { rideau: 'La connexion a coupé. On renoue le fil…', atelier: 'La connexion a coupé. Ce qui manque arrive dès qu’elle revient.' };
 const SCENE = { visite: 'Visite de la maison en 3D. Flèches haut et bas pour suivre le fil.', atelier: 'Atelier en 3D. Flèches pour tourner autour, touches plus et moins pour zoomer.' };
@@ -111,11 +113,11 @@ export function createShell({ store, go }) {
     veil(on) { $('voile').classList.toggle('plein', on); return new Promise((r) => setTimeout(r, on ? VEIL : 0)); },
     fail(message) { done = 0; $('rideau').classList.add('panne'); $('couture-texte').textContent = message; },
     update(state, cameraOn = false) {
-      const home = state.step === 'accueil';
+      const home = state.step === 'accueil', here = state.step === HOOP ? 'tenue' : state.step;
       Object.assign(document.body.dataset, { step: state.step, decor: state.set });
       $('accueil').hidden = !home;
       $('scene').setAttribute('aria-label', home ? SCENE.visite : SCENE.atelier);
-      tabs.forEach(({ id, node }) => { if (id === state.step) node.setAttribute('aria-current', 'step'); else node.removeAttribute('aria-current'); });
+      tabs.forEach(({ id, node }) => { if (id === here) node.setAttribute('aria-current', 'step'); else node.removeAttribute('aria-current'); });
       const soundLabel = state.sound ? 'Couper le son' : 'Activer le son';
       soundLong.textContent = soundLabel;
       sound.setAttribute('aria-label', soundLabel);

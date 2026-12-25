@@ -149,6 +149,12 @@ function altered(part, type, { taille: _, ...cuts }) {
 }
 
 /**
+ * Une pièce dans ses longueurs vraies, feuille comprise : la feuille peinte, elle, manque parfois de place sous un ourlet descendu. Les largeurs ne changent pas.
+ * @param {object} source pièce cousue @param {string} type @param {{ long?: number, manche?: number, col?: number }} cuts @returns {object}
+ */
+export const trueLengths = (source, type, { long = 0, manche = 0, col = 0 }) => (long || manche || col ? recut(source, layoutOf(type), { long, manche, col }, { ...shapeOf(type), keep: 0 }) : source);
+
+/**
  * Le haut dans sa coupe et sa façon d'être porté, tel que Blender l'a simulé, puis retouché. Rentré, le pan est tenu par la ceinture.
  * @param {object} source pièce de geometrie.bin ; `drapes` : écarts avec la coupe droite sortie, par « coupe-port »
  * @param {{ type: string, coupe?: string, port?: string, retouches?: object, retouche?: object }} design

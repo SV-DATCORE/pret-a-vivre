@@ -62,10 +62,10 @@ describe('tenues rangées', () => {
   it('garde les trois dernières, et renvoie les autres à une plus récente', () => {
     const garments = {}, dropped = [], studio = { geo: { garments: {} }, garments, open(type) { Object.defineProperty(garments, type, { configurable: true, enumerable: true, get() { const own = { type, dispose: () => dropped.push(type) }; Object.defineProperty(garments, type, { configurable: true, enumerable: true, value: own }); return own; } }); } };
     const imported = createImported(studio), add = (n) => { const design = imported.add({ geo: { n }, model: { ...model, label: `n${n}` }, bas: null }); imported.keep(design.type); expect(garments[design.type].type).toBe(design.type); return design.type; };
-    expect([1, 2, 3, 4, 5].map(add)).toEqual(['dessin-1', 'dessin-2', 'dessin-3', 'dessin-4', 'dessin-5']);
-    expect(dropped).toContain('dessin-4'); expect(dropped).not.toContain('dessin-5');
-    expect(MODELS['dessin-1'].label).toBe('n3'); expect(MODELS['dessin-2'].label).toBe('n3'); expect(studio.geo.garments['dessin-1']).toEqual({ n: 3 }); expect(garments['dessin-1'].type).toBe('dessin-3');
-    expect(MODELS['dessin-5'].label).toBe('n5');
+    const [first, second, third, fourth, fifth] = [1, 2, 3, 4, 5].map(add);
+    expect(dropped).toContain(fourth); expect(dropped).not.toContain(fifth);
+    expect(MODELS[first].label).toBe('n3'); expect(MODELS[second].label).toBe('n3'); expect(studio.geo.garments[first]).toEqual({ n: 3 }); expect(garments[first].type).toBe(third);
+    expect(MODELS[fifth].label).toBe('n5');
   });
   it('ne replie rien tant que la nouvelle tenue n’est pas prête à être portée', () => {
     const garments = {}, dropped = [], studio = { geo: { garments: {} }, garments, open(type) { Object.defineProperty(garments, type, { configurable: true, enumerable: true, get() { const own = { type, dispose: () => dropped.push(type) }; Object.defineProperty(garments, type, { configurable: true, enumerable: true, value: own }); return own; } }); } };
