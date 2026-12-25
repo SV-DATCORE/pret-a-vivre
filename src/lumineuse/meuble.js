@@ -2,7 +2,8 @@
 import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import url from '../assets/table.glb?url';
+import FILES from '../assets/table.glb?pieces';
+import { line } from '../core/reprise.js';
 import { gather, look } from '../scene/props.js';
 import { along, VERRE } from './contours.js';
 
@@ -23,7 +24,7 @@ function glow() {
 
 /** Charge la table une fois. @returns {Promise<{ parts: object, gestes: Record<string, number[]> }>} */
 export async function loadTable() {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url), gestes = { ...scene.getObjectByName('table_plateau').userData };
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await line.bring(FILES.table), ''), gestes = { ...scene.getObjectByName('table_plateau').userData };
   return { parts: gather(scene).parts, gestes };
 }
 

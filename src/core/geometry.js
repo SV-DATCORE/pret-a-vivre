@@ -1,5 +1,6 @@
 // Lecture et écriture du fichier de géométrie généré par scripts/bake.mjs.
 import { unfold } from './plis.js';
+import { line } from './reprise.js';
 
 const TYPES = { Float32Array, Uint32Array, Uint16Array, Uint8Array, Int16Array, Int8Array };
 
@@ -55,8 +56,8 @@ export const buffersOf = (node) => {
   return node && typeof node === 'object' ? Object.values(node).flatMap(buffersOf) : [];
 };
 
+/** Un fichier illisible est peut-être un morceau que le navigateur garde en le croyant entier : on le redemande une fois au serveur. @param {string} url @returns {Promise<object>} */
 export async function loadGeometry(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Géométrie introuvable (${response.status})`);
-  return parseGeometry(await response.arrayBuffer());
+  const file = await line.bring({ url });
+  try { return parseGeometry(file); } catch { return parseGeometry(await line.bring({ url, fresh: true })); }
 }

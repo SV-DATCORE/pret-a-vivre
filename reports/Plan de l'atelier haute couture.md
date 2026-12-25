@@ -269,7 +269,23 @@ Mesuré sur ordinateur, au format téléphone, entre le clic et l'atelier ouvert
 
 Contrôles : tous les parcours repassés, et sept situations de réseau lent ou coupé rejouées dans Chrome. Sur 46 tenues, deux laissent voir le corps sur quelques pixels à la première image de la marche, vues de profil (`longue-veste`, `volant-robe`) : c'était déjà le cas avant.
 
-Pas encore vérifié : un vrai téléphone sur un vrai réseau faible, et la mémoire du navigateur une fois en ligne.
+En ligne depuis le 25 décembre 2026. À la seconde visite, l'atelier s'ouvre en 1,4 s sans rien retélécharger.
+
+### La reprise après coupure
+
+Sur le site en ligne, deux premières visites sur sept n'ont pas abouti depuis une connexion lente ; pour l'une, le réseau avait coupé en plein téléchargement. Fait et publié le même jour :
+
+- un fichier coupé reprend seul, plusieurs fois, là où il en était ou du début quand c'est moins lourd ;
+- le rideau le dit (« La connexion a coupé. On renoue le fil… ») et l'atelier ouvre dès que le réseau revient ;
+- une pièce choisie sans réseau arrive seule au retour ;
+- le code et la mise en page de l'accueil se redemandent aussi ;
+- sans réseau pendant une trentaine de secondes, la page propose de recharger.
+
+`scripts/coupures.mjs` rejoue neuf pannes sur le site construit ; toutes passent dans Chrome.
+
+Limites connues : un fichier repris au milieu n'est pas gardé par le navigateur, il se retélécharge à la visite suivante.
+
+Pas encore vérifié : un vrai téléphone sur un vrai réseau faible, et Safari sur iPhone.
 
 ## Des idées pour l'atelier idéal
 

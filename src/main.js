@@ -11,6 +11,7 @@ import './monde/monde.css';
 import { PARADE } from './collection.js';
 import { NAME } from './config.js';
 import { createRenderer } from './core/renderer.js';
+import { line } from './core/reprise.js';
 import { download as makeFile } from './export/index.js';
 import { createRender } from './rendu/index.js';
 import { checkFile, prepareLogo } from './logo/pipeline.js';
@@ -46,6 +47,7 @@ const FACES = ['400 40px "Bagel Fat One"', '400 40px Graduate', '400 40px Yellow
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml';
 const HOUSE_PARTS = { code: 0.6, lettres: 0.75, visite: 0.85 }; // part de la maison déjà là quand ce fichier s'exécute, quand ses caractères sont arrivés, puis quand la visite l'est
 const HOME = 'accueil', OVERTURE = 3600, PATIENCE = 1500, SETTLED = 2500; // SETTLED : l'atelier est à l'écran, le reste de ses fichiers peut venir
+const CODE_TRIES = 4; // certains navigateurs gardent l'échec d'un fichier de code : insister ne servirait qu'à faire attendre
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mobile = isMobile();
 const store = createStore({ ...INITIAL, window: mobile, sound: true }), sound = createSound(), known = (step) => step === PARADE || STEPS.some((s) => s.id === step);
 const vestiaire = createVestiaire({ store, memory: createMemory(), prepare: prepareLogo, files, photo: () => takePortrait(house.studio), warn: (message) => shell.notify(message), report: (e) => console.warn('Vestiaire :', e) });
@@ -73,6 +75,7 @@ const once = (make) => { let made = null; return () => (made ??= make().catch((e
 const panels = {}, house = { entrance: null, studio: null, table: null, legende: null, building: false, urgent: false, held: false };
 // Les fichiers de l'atelier : le rideau suit ce qui est vraiment arrivé. Une fois l'atelier monté, ce qui arrive encore ne regarde plus le rideau.
 const stock = createStock({ onProgress: (share) => { if (!house.studio) shell.progress(share * DELIVERED); } });
+line.listen((cut) => shell.cut(cut, !atHome()));
 const renderer = openRenderer(), theatre = renderer && createTheatre({ renderer, home: atHome });
 let turns = 0, target = HOME, drawSpools = () => {};
 const loop = theatre && createFrameLoop({
@@ -85,7 +88,7 @@ function openRenderer() { try { return createRenderer(shell.canvas); } catch (e)
 const breathe = async () => { do { await new Promise((r) => setTimeout(r, house.urgent ? 0 : 34)); } while (!house.urgent && atHome() && house.entrance && !house.entrance.still); };
 
 const openEntrance = once(async () => {
-  const { createEntrance } = await import('./monde/entree.js'); shell.progress(HOUSE_PARTS.visite);
+  const { createEntrance } = await line.insist(() => import('./monde/entree.js'), CODE_TRIES); shell.progress(HOUSE_PARTS.visite);
   const entrance = await createEntrance({ renderer, canvas: shell.canvas, root: document.getElementById(HOME), name: NAME, small: mobile, calm, active: () => atHome() && !filming(), play: sound.play });
   theatre.setEntrance(entrance); house.entrance = entrance;
 });

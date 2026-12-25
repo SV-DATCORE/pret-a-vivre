@@ -24,7 +24,7 @@ export function createStock({ onProgress } = {}) {
     motion: async () => joined(parseGeometry(await delivery.take(MOTION.mouvements))),
     tools: () => delivery.take(outils),
     sky: () => delivery.take(SKY.atelier),
-    /** Adresse des gros reliefs des outils, par nom d'image : ils n'arrivent qu'une fois l'atelier ouvert. */
-    reliefs: Object.fromEntries(Object.entries(RELIEFS).map(([name, { url }]) => [name, url])),
+    /** Les gros reliefs des outils, par nom d'image : ils n'arrivent qu'une fois l'atelier ouvert. */
+    reliefs: RELIEFS,
   };
 }

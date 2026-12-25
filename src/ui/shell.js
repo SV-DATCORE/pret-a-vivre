@@ -4,6 +4,7 @@ import { h, svg } from './dom.js';
 
 export const STEPS = [{ id: 'tenue', label: 'Tenue' }, { id: 'logo', label: 'Griffe' }, { id: 'defile', label: 'Défilé' }, { id: 'exemples', label: 'Collection' }];
 const NOTICE = 7000, CURTAIN = 1300, VEIL = 620, ARRIVED = 0.8, THREADING = 'On enfile l’aiguille…', PRESSING = 'On repasse la tenue…';
+const TORN = { rideau: 'La connexion a coupé. On renoue le fil…', atelier: 'La connexion a coupé. Ce qui manque arrive dès qu’elle revient.' };
 const SCENE = { visite: 'Visite de la maison en 3D. Flèches haut et bas pour suivre le fil.', atelier: 'Atelier en 3D. Flèches pour tourner autour, touches plus et moins pour zoomer.' };
 // Panneau à droite : la même règle que dans style.css.
 const WIDE = '(min-width: 900px), (orientation: landscape) and (min-width: 600px) and (max-height: 500px)';
@@ -20,9 +21,9 @@ const ICONS = {
 };
 
 export function createShell({ store, go }) {
-  let timer = 0, curtain = 0, done = 0, handlers = {};
+  let timer = 0, curtain = 0, done = 0, torn = false, handlers = {};
   /** Le mot du rideau : on enfile l'aiguille tant que les fichiers arrivent, on repasse pendant le montage. */
-  const dressCurtain = () => { const words = done < ARRIVED ? THREADING : PRESSING; if ($('couture-texte').textContent !== words && !$('rideau').classList.contains('panne')) $('couture-texte').textContent = words; };
+  const dressCurtain = () => { const words = torn ? TORN.rideau : done < ARRIVED ? THREADING : PRESSING; if ($('couture-texte').textContent !== words && !$('rideau').classList.contains('panne')) $('couture-texte').textContent = words; };
   function notify(message) {
     const node = $('avis');
     node.textContent = message; node.hidden = false;
@@ -99,7 +100,13 @@ export function createShell({ store, go }) {
     /** Lève le rideau. */
     open() { const r = $('rideau'); done = 0; r.classList.add('leve'); clearTimeout(curtain); curtain = setTimeout(() => { r.hidden = true; }, CURTAIN); },
     /** Le rabaisse, le temps de finir un montage. */
-    close() { const r = $('rideau'); clearTimeout(curtain); r.hidden = false; void r.offsetWidth; r.classList.remove('leve', 'panne'); this.progress(0); },
+    close() { const r = $('rideau'); clearTimeout(curtain); r.hidden = false; void r.offsetWidth; r.classList.remove('leve', 'panne'); this.progress(0); dressCurtain(); },
+    /** La connexion a coupé, ou elle est revenue. On le dit sur le rideau s'il est baissé, sinon dans un avis. @param {boolean} on @param {boolean} working dans l'atelier ? pendant la visite, personne n'attend rien */
+    cut(on, working) {
+      const r = $('rideau'); torn = on;
+      r.classList.toggle('rompu', on); dressCurtain();
+      if (on && working && r.classList.contains('leve')) notify(TORN.atelier);
+    },
     /** Éclair de lumière entre la visite et l'atelier. */
     veil(on) { $('voile').classList.toggle('plein', on); return new Promise((r) => setTimeout(r, on ? VEIL : 0)); },
     fail(message) { done = 0; $('rideau').classList.add('panne'); $('couture-texte').textContent = message; },

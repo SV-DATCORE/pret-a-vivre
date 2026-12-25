@@ -164,6 +164,7 @@ L'atelier ne télécharge que la tenue à porter, puis chaque pièce à son prem
 
 - `scripts/plier.mjs` est un module de Vite : `geometrie.bin?pieces` découpe le fichier en un morceau par vêtement, chaussure et armure, `fichier.bin?plie` le garde entier. Dans les deux cas, les tableaux sont « pliés » (`scripts/plis.mjs`) pour se comprimer bien mieux, puis rendus au bit près dans le navigateur (`src/core/plis.js`). Les fichiers de `src/assets/` ne changent pas.
 - `src/core/livraison.js` compte les octets reçus : c'est ce que montre le fil du rideau jusqu'à 80 %, le montage fait le reste.
+- `src/core/reprise.js` rattrape les coupures : un fichier 3D coupé reprend où il en était, ou repart du début quand c'est moins lourd (la suite d'un fichier voyage sans compression). Vingt secondes sans un octet valent une coupure, et un appareil hors ligne attend le retour du réseau. Après une trentaine de secondes sans rien recevoir, la page propose de recharger. Tout nouveau fichier de l'atelier passe par `line.bring`. Le code et la mise en page de l'accueil se redemandent aussi seuls (`index.html`).
 - `src/studio/reserve.js` dit de quelles pièces une tenue a besoin. En attendant, le mannequin garde la précédente ; si une pièce se perd, l'atelier le dit et la redemandera au prochain choix.
 - Le portant s'habille à la première visite de la Collection. Les gros reliefs des outils arrivent une fois l'atelier à l'écran, sauf si le visiteur économise ses données.
 
@@ -183,6 +184,7 @@ node scripts/essayage.mjs captures                            # chaque pièce du
 node scripts/vestiaire.mjs captures                           # les tenues de référence, de face, de trois quarts, de profil et de dos
 node scripts/percees.mjs captures                             # ni corps, ni soulier, ni tissu de dessous ne doit percer, à l'arrêt comme en marche
 node scripts/robustesse.mjs
+node scripts/coupures.mjs dist captures                      # réseau coupé, muet ou absent, sur le site construit (npm run build d'abord)
 node scripts/commandes.mjs http://localhost:5199/
 node scripts/rendu.mjs http://localhost:5199/
 ```

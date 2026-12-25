@@ -60,8 +60,8 @@ const cases = {
   async 'code coupé en route'() {
     let broken = true;
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); await page.route((u) => /\/(main|index)[^/]*\.js$/.test(u.pathname), (r) => (broken ? r.abort('connectionreset') : r.continue()));
-    await page.goto(base); await page.waitForTimeout(1500);
-    const again = page.getByRole('button', { name: 'Recharger la page' });
+    await page.goto(base); const again = page.getByRole('button', { name: 'Recharger la page' });
+    await page.waitForSelector('#rideau.panne', { timeout: 25000 }).catch(() => {}); // la page redemande d'abord son code toute seule
     check('le visiteur sait que la page n’est pas arrivée', /connexion/.test(await page.locator('#rideau').innerText()) && await again.isVisible(), await page.locator('#rideau').innerText());
     await page.screenshot({ path: process.env.CAPTURE ?? undefined });
     broken = false; await again.click(); await ready(page); check('recharger ouvre la maison', (await step(page)) === 'accueil');

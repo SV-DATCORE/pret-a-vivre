@@ -5,6 +5,7 @@ import { createMannequin } from '../src/body/mannequin.js';
 import { createSilhouette } from '../src/body/silhouettes.js';
 import { PASSAGES } from '../src/collection.js';
 import { createDelivery } from '../src/core/livraison.js';
+import { createLine } from '../src/core/reprise.js';
 import { parseGeometry, writeGeometry } from '../src/core/geometry.js';
 import { INITIAL } from '../src/state.js';
 import { createArrivals } from '../src/studio/rayons.js';
@@ -106,20 +107,20 @@ describe('mannequin monté pièce à pièce', () => {
 describe('livraison', () => {
   const answer = (chunks) => ({ ok: true, body: { getReader() { const left = [...chunks]; return { read: async () => (left.length ? { done: false, value: left.shift() } : { done: true }) }; } } });
   it('compte ce qui arrive vraiment', async () => {
-    const seen = [], get = vi.fn(async (url) => answer(url === '/a' ? [Uint8Array.of(1, 2), Uint8Array.of(3)] : [Uint8Array.of(4)])), delivery = createDelivery({ onProgress: (p) => seen.push(p), get });
+    const seen = [], get = vi.fn(async (url) => answer(url === '/a' ? [Uint8Array.of(1, 2), Uint8Array.of(3)] : [Uint8Array.of(4)])), delivery = createDelivery({ onProgress: (p) => seen.push(p), bring: createLine({ get }).bring });
     delivery.order([{ url: '/a', size: 3 }, { url: '/b', size: 1 }]);
     expect(new Uint8Array(await delivery.take({ url: '/a', size: 3 }))).toEqual(Uint8Array.of(1, 2, 3)); expect(new Uint8Array(await delivery.take({ url: '/b', size: 1 }))).toEqual(Uint8Array.of(4));
     expect(get).toHaveBeenCalledTimes(2); expect(seen.at(-1)).toBe(1); expect([...seen].sort()).toEqual(seen); expect(seen[0]).toBeGreaterThan(0); expect(seen[0]).toBeLessThan(1);
   });
   it('un fichier perdu ne compte plus, et se redemande', async () => {
     let broken = true;
-    const seen = [], get = vi.fn(async () => (broken ? { ok: false, status: 503 } : answer([Uint8Array.of(7)]))), delivery = createDelivery({ onProgress: (p) => seen.push(p), get }), file = { url: '/a', size: 1 };
+    const seen = [], get = vi.fn(async () => (broken ? { ok: false, status: 404 } : answer([Uint8Array.of(7)]))), delivery = createDelivery({ onProgress: (p) => seen.push(p), bring: createLine({ get }).bring }), file = { url: '/a', size: 1 };
     delivery.order([file]); // la commande d'avance ne lève rien d'elle-même
-    await expect(delivery.take(file)).rejects.toThrow('503');
+    await expect(delivery.take(file)).rejects.toThrow('404');
     broken = false; expect(new Uint8Array(await delivery.take(file))).toEqual(Uint8Array.of(7)); expect(seen.at(-1)).toBe(1);
   });
   it('se contente d’une réponse sans flux', async () => {
-    const delivery = createDelivery({ get: async () => ({ ok: true, body: null, arrayBuffer: async () => Uint8Array.of(5).buffer }) });
+    const get = async () => ({ ok: true, body: null, arrayBuffer: async () => Uint8Array.of(5).buffer }), delivery = createDelivery({ bring: createLine({ get }).bring });
     expect(new Uint8Array(await delivery.take({ url: '/a', size: 1 }))).toEqual(Uint8Array.of(5));
   });
 });

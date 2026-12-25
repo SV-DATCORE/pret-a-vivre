@@ -96,4 +96,8 @@ describe('fichier de géométrie', () => {
     await expect(loadGeometry('x')).resolves.toHaveProperty('n', 3);
     vi.unstubAllGlobals();
   });
+  it('un fichier tronqué que le navigateur gardait se redemande au serveur', async () => {
+    const get = vi.fn(async (_, { cache } = {}) => ({ ok: true, arrayBuffer: async () => (cache === 'reload' ? file() : file().slice(0, 20)) }));
+    vi.stubGlobal('fetch', get); await expect(loadGeometry('x')).resolves.toHaveProperty('n', 3); expect(get).toHaveBeenCalledTimes(2); vi.unstubAllGlobals();
+  });
 });
