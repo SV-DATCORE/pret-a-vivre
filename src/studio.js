@@ -253,7 +253,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     /** La table lumineuse (lumineuse/scene.js), si elle est chargée. */
     get lumineuse() { return lumineuse; },
     /** @param {(studio: object) => Promise<object>} create */
-    async light(create) { await decor.tools(); lumineuse ??= await create({ ...parts, emit }); return lumineuse; }, // la table prend ses ciseaux au décor
+    async light(create) { await decor.awaited(); lumineuse ??= await create({ ...parts, emit }); return lumineuse; }, // la table prend ses ciseaux au décor
     /** La tenue portée peut-elle repasser sur la table ? */
     get recuts() { return Boolean(lumineuse && !calm && cut && cut.type === store.get().design.type); },
     /** Rejoue la coupe de la tenue portée. */

@@ -17,17 +17,20 @@ export function createDecor({ stock, props, stage, hoop, compile, quiet, shown, 
     try { await props.add(await file); } catch (e) { file = null; throw e; }
     file = Promise.resolve(); // rangé : le fichier lui-même ne sert plus
   });
-  /** Les pose dans la salle. Tout est prêt avant d'être montré : l'écran ne se fige pas. */
-  const place = once(async () => {
+  /** Les mêmes, quand le visiteur les attend : leur fichier passe alors en même temps que les pièces choisies. */
+  const awaited = () => { const ready = tools(); stock.hurryDecor(); return ready; };
+  const settle = once(async () => {
     await fetched(); await calm(); await tools();
     for (const piece of [...stage.furnish(), hoop.furnish()]) await compile(piece);
     await calm();
     stage.land(!curtain && shown());
   });
+  /** Les pose dans la salle. Tout est prêt avant d'être montré : l'écran ne se fige pas. */
+  const place = () => { if (!curtain) stock.curtainUp(); return settle(); };
   /** Juste avant de lever le rideau. Déjà arrivés, à la seconde visite surtout, les outils sont là d'emblée ; sinon, ou abîmés, l'atelier ouvre sans eux. */
   async function open() {
     if (stock.decorated) await place().catch(() => { /* redemandé par le prochain `place` */ });
     curtain = false;
   }
-  return { open, tools, place };
+  return { open, awaited, place };
 }

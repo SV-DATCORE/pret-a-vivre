@@ -1,7 +1,7 @@
 // Les livraisons de l'atelier : chaque fichier est demandé une fois, et l'on sait à tout moment quelle part est arrivée.
 import { line } from './reprise.js';
 
-/** @typedef {{ url: string, size: number }} File adresse, et poids une fois décompressé */
+/** @typedef {{ url: string, size: number, parts?: { url: string, size: number }[] }} File adresse, et poids une fois décompressé ; `parts` : ses morceaux, s'il voyage en plusieurs fois */
 
 /** @param {{ onProgress?: (share: number) => void, bring?: (file: File, onBytes: (got: number) => void) => Promise<ArrayBuffer> }} [options] `onProgress` : part reçue de tout ce qui est demandé, de 0 à 1 */
 export function createDelivery({ onProgress = () => {}, bring = line.bring } = {}) {

@@ -55,7 +55,7 @@ export function gather(scene) {
 async function engrave(materials, files) {
   const maps = new Set(Object.values(materials).map((m) => m.normalMap).filter((map) => map && files[map.name]));
   await Promise.all([...new Set([...maps].map((map) => map.name))].map(async (name) => {
-    const image = await createImageBitmap(new Blob([await line.bring(files[name])]), AS_NUMBERS);
+    const image = await createImageBitmap(new Blob([await line.spare(files[name])]), AS_NUMBERS);
     // La carte graphique avait réservé un seul pixel : la place est rendue avant d'en prendre une plus grande.
     maps.forEach((map) => { if (map.name === name) { map.dispose(); map.image = image; map.needsUpdate = true; } });
   }));

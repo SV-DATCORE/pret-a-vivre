@@ -100,9 +100,9 @@ describe('les deux postes de couture', () => {
 describe('arrivée du décor', () => {
   /** Un atelier de poche. `net` : comment répond chaque téléchargement. */
   async function room({ net = [async () => 'décor'], quiet = () => true, shown = () => true, here = false, broken = false } = {}) {
-    const log = [], state = { quiet, shown }; let asked = 0;
+    const log = [], state = { quiet, shown, up: 0 }; let asked = 0;
     const decor = createDecor({
-      stock: { get decorated() { return here; }, decor: () => { log.push('demande'); return net[Math.min(asked++, net.length - 1)](); } }, props: { add: async (file) => { log.push(`ouvre ${file}`); if (broken) throw new Error('illisible'); } },
+      stock: { get decorated() { return here; }, hurryDecor: () => log.push('presse'), curtainUp: () => { state.up += 1; }, decor: () => { log.push('demande'); return net[Math.min(asked++, net.length - 1)](); } }, props: { add: async (file) => { log.push(`ouvre ${file}`); if (broken) throw new Error('illisible'); } },
       stage: { furnish: () => { log.push('meuble'); return ['table', 'établi']; }, land: (soft) => log.push(soft ? 'pose' : 'posé') }, hoop: { furnish: () => 'raclette' },
       compile: async (o) => { log.push(`prépare ${o}`); }, quiet: () => state.quiet(), shown: () => state.shown(), rest: () => new Promise((r) => { setTimeout(r, 1); }),
     });
@@ -111,6 +111,9 @@ describe('arrivée du décor', () => {
   }
   const DONE = ['demande', 'ouvre décor', 'meuble', 'prépare table', 'prépare établi', 'prépare raclette', 'pose'], soon = (ms = 15) => new Promise((r) => { setTimeout(r, ms); });
   it('prépare tout avant de montrer', async () => { const { decor, log } = await room(); await decor.place(); expect(log).toEqual(DONE); });
+  it('le rideau levé, le décor laisse plus de place aux pièces choisies', async () => {
+    for (const here of [false, true]) { const { decor, state } = await room({ here }); expect(state.up).toBe(0); const placed = decor.place(); expect(state.up).toBe(1); await placed; }
+  });
   it('ne se fait qu’une fois', async () => { const { decor, log } = await room(); await Promise.all([decor.place(), decor.place()]); await decor.place(); expect(log).toEqual(DONE); });
   it('attend que la tenue soit tissée avant tout calcul', async () => {
     const { decor, log, state } = await room({ quiet: () => false }), placed = decor.place(); await soon(); expect(log).toEqual(['demande']);
@@ -122,8 +125,8 @@ describe('arrivée du décor', () => {
   });
   it('pendant la visite de la maison, il est posé sans se faire voir', async () => { const { decor, log } = await room({ shown: () => false }); await decor.place(); expect(log.at(-1)).toBe('posé'); });
   it('la table lumineuse a ses ciseaux sans attendre, et ils ne s’ouvrent qu’une fois', async () => {
-    const { decor, log, state } = await room({ quiet: () => false }), placed = decor.place(); await decor.tools(); expect(log).toEqual(['demande', 'ouvre décor']);
-    state.quiet = () => true; await placed; expect(log).toEqual(DONE);
+    const { decor, log, state } = await room({ quiet: () => false }), placed = decor.place(); await decor.awaited(); expect(log).toEqual(['demande', 'presse', 'ouvre décor']);
+    state.quiet = () => true; await placed; expect(log).toEqual(['demande', 'presse', ...DONE.slice(1)]);
   });
   it('déjà arrivé à l’ouverture, il est posé derrière le rideau, sans attendre un calme que rien n’amènerait', async () => {
     const { decor, log } = await room({ here: true, quiet: () => false }); expect(log).toEqual([...DONE.slice(0, -1), 'posé']); await decor.place(); expect(log).toHaveLength(DONE.length);

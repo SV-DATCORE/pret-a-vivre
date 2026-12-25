@@ -1,5 +1,6 @@
 // Un réseau faible coupe souvent en plein fichier. On attend un peu, puis on reprend : le visiteur n'a rien à faire.
 import { joined } from './plis.js';
+import { createRanks } from './priorite.js';
 
 const PAUSES = [400, 1000, 2000, 4000, 8000, 15000]; // attente avant chaque nouvel essai, en ms, tant que rien de neuf n'arrive ; après la dernière, on renonce
 const AWAY = 120000; // hors ligne, on attend le retour du réseau plutôt que d'user les essais, en ms
@@ -20,7 +21,7 @@ const follows = ({ status, headers }, from) => status === 206 && Boolean(headers
  * @param {{ get?: typeof fetch, away?: () => boolean, events?: EventTarget }} [options] `away` : l'appareil est-il hors ligne ; `events` : qui annonce son retour
  */
 export function createLine({ get = (url, options) => fetch(url, options), away = () => globalThis.navigator?.onLine === false, events = globalThis } = {}) {
-  const torn = new Set();
+  const torn = new Set(), ranks = createRanks();
   let heard = 0, onCut = () => {};
   const tear = (id) => { const whole = !torn.size; torn.add(id); if (whole) onCut(true); };
   const mend = (id) => { if (torn.delete(id) && !torn.size) onCut(false); };
@@ -67,9 +68,9 @@ export function createLine({ get = (url, options) => fetch(url, options), away =
 
   /**
    * Un fichier entier.
-   * @param {{ url: string, size?: number, fresh?: boolean }} file `size` : poids une fois décompressé, s'il est connu ; `fresh` : sans passer par la mémoire du navigateur @param {(got: number) => void} [onBytes] octets reçus jusqu'ici @returns {Promise<ArrayBuffer>}
+   * @param {{ url: string, size?: number, fresh?: boolean, calm?: boolean }} file `size` : poids une fois décompressé, s'il est connu ; `fresh` : sans passer par la mémoire du navigateur ; `calm` : personne ne l'attend @param {(got: number) => void} [onBytes] octets reçus jusqu'ici @returns {Promise<ArrayBuffer>}
    */
-  async function bring({ url, size = 0, fresh = false }, onBytes = () => {}) {
+  async function fetchWhole({ url, size = 0, fresh = false, calm = false }, onBytes = () => {}) {
     let chunks = [], got = 0, best = 0, cuts = 0, seams = true, doubt = fresh; // seams : ce serveur sait reprendre ; doubt : le navigateur garde peut-être un morceau en le croyant entier
     const whole = () => size > 0 && got >= size;
     // Reprendre coûte moins cher près de la fin. Dès la deuxième coupure on reprend toujours : c'est ce qui assure d'arriver au bout.
@@ -88,7 +89,7 @@ export function createLine({ get = (url, options) => fetch(url, options), away =
       const from = start(), { signal, end } = watch();
       let fed = false; // cette demande-ci a-t-elle donné quelque chose ?
       try {
-        const response = await get(url, { signal, ...(doubt && { cache: 'reload' }), ...(from > 0 && { headers: { Range: `bytes=${from}-` } }) });
+        const response = await get(url, { signal, ...(calm && { priority: 'low' }), ...(doubt && { cache: 'reload' }), ...(from > 0 && { headers: { Range: `bytes=${from}-` } }) });
         if (from > 0 && (response.status === 416 || (response.status === 206 && !follows(response, from)))) { seams = false; throw again('Ce serveur ne sait pas reprendre un fichier.'); }
         if (!response.ok) throw refusal(response.status);
         if (from === 0 || response.status !== 206) { chunks = []; got = 0; doubt = false; }
@@ -99,8 +100,28 @@ export function createLine({ get = (url, options) => fetch(url, options), away =
     return joined(chunks);
   }
 
+  /**
+   * Un fichier que personne n'attend encore : ses morceaux laissent passer tout ce que demande `bring`.
+   * @param {{ url: string, size?: number, parts?: { url: string, size: number }[] }} file @param {(got: number) => void} [onBytes] @returns {Promise<ArrayBuffer>}
+   */
+  async function spare({ parts, ...file }, onBytes = () => {}) {
+    const pieces = parts ?? [file], got = pieces.map(() => 0);
+    let lost = null; // un morceau manque : les suivants ne serviraient à rien
+    const buffers = await Promise.all(pieces.map((piece, i) => ranks.spare(async (awaited) => {
+      if (lost) throw lost;
+      try { return await fetchWhole({ ...piece, calm: !awaited }, (n) => { if (lost) return; got[i] = n; onBytes(got.reduce((sum, v) => sum + v, 0)); }); } catch (e) { lost ??= e; throw e; }
+    }, file.url)));
+    return joined(buffers.map((buffer) => new Uint8Array(buffer)));
+  }
+
   return {
-    bring, insist,
+    insist, spare,
+    /** Un fichier que le visiteur attend. @type {typeof fetchWhole} */
+    bring: (file, onBytes) => ranks.first(() => fetchWhole(file, onBytes)),
+    /** Combien de morceaux demandés par `spare` voyagent de front ; sans nombre, comme au départ. @type {(count?: number) => void} */
+    widen: ranks.widen,
+    /** Le visiteur attend maintenant un fichier demandé par `spare` : il ne cède plus la place. @param {{ url: string }} file */
+    hurry({ url }) { ranks.hurry(url); },
     /** Appelle `told` quand une coupure dure, puis quand tout est revenu. @param {(cut: boolean) => void} told */
     listen(told) { onCut = told; },
   };

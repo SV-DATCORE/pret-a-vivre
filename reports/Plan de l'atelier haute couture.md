@@ -305,6 +305,25 @@ Mesuré sur ordinateur, première visite directement sur l'atelier, ligne de 125
 
 Limites connues : une photo exportée avant l'arrivée des outils ne les montre pas ; une sérigraphie lancée dans ces mêmes secondes se joue sans sa raclette.
 
+### La pièce choisie avant le décor
+
+Fait et publié le 25 décembre 2026. Le décor et les gros reliefs partageaient la ligne avec la pièce que le visiteur venait de choisir. Ils voyagent maintenant par morceaux d'une cinquantaine de Ko et s'arrêtent dès qu'une pièce est demandée. S'il ouvre la table lumineuse, qui a besoin du décor, le décor passe avec les pièces.
+
+Mesuré sur ordinateur, ligne de 125 Ko/s (1 Mbit/s), chemise choisie après la robe (quatre fichiers, 570 Ko) :
+
+| | En ligne | Pièce d'abord |
+|---|---|---|
+| Choisie 8 s après l'ouverture | 8,4 à 9,5 s d'attente | 4,1 à 4,7 s |
+| Choisie 1,5 s après l'ouverture | 7,0 à 7,8 s | 5,9 à 6,3 s |
+| Les mêmes, processeur quatre fois plus lent | 6,0 à 8,2 s | 6,5 à 8,3 s |
+| Décor entier, sans rien choisir | 5,5 s après l'ouverture | 7,3 s |
+
+- L'atelier s'ouvre aussi vite qu'avant, et les outils sont là d'emblée à la seconde visite.
+- Sur un appareil lent, rien n'est gagné à ces deux moments-là : au premier le décor est déjà presque passé, au second les reliefs ne sont pas encore partis.
+- Ce qui reste d'attente est le poids de la tenue elle-même : 216 Ko pour la chemise, 141 pour le pantalon, 122 pour la popeline, 91 pour les derbys.
+
+Pas encore vérifié : un vrai téléphone sur un vrai réseau faible, et Safari sur iPhone.
+
 ## Des idées pour l'atelier idéal
 
 Classées par ce qu'elles apportent, à garder ou à écarter :
