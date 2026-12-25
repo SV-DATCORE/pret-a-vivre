@@ -1,7 +1,8 @@
 // Les fichiers pliés : plus légers à télécharger, et rendus au bit près une fois dépliés.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { imagesApart, motionTree, piecesOf, samplesOf } from '../scripts/plier.mjs';
+import { imagesApart } from '../scripts/glb.mjs';
+import { motionTree, piecesOf, samplesOf } from '../scripts/plier.mjs';
 import { foldGeometry } from '../scripts/plis.mjs';
 import { parseClips } from '../src/body/clips.js';
 import { parseGeometry, writeGeometry } from '../src/core/geometry.js';

@@ -6,13 +6,16 @@ import {
   Points, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { hexOf } from '../config.js';
-import { lerp, smoothstep } from '../core/sdf.js';
+import { clamp, lerp, smoothstep } from '../core/sdf.js';
+import { easing } from '../core/tween.js';
 import { HOOP } from './hoop.js';
 import { look } from './props.js';
 import { RACK } from './rack.js';
 import { createRope } from './rope.js';
 
 const PI = Math.PI, TURN = 2 * PI;
+const THREAD = 'Fil de l’aiguille';
+const LANDING = { each: .9, gap: .09, tiny: .001 }; // un outil se pose en `each` secondes, le suivant `gap` secondes après lui
 const material = (color, metalness = 0, roughness = 0.42) => new MeshStandardMaterial({ color, metalness, roughness });
 const disk = (r, h) => new CylinderGeometry(r, r, h, 36);
 const cable = (points, r) => new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), 48, r, 6);
@@ -30,15 +33,16 @@ function threadLoop(root, props, spool) {
   const needle = props.make('aiguille');
   needle.position.set(.12, .82, -.02);
   needle.scale.setScalar(.92);
-  const thread = createRope({ segments: 64, radius: .007, color: '#fff1e6' });
-  thread.mesh.material.emissive.set('#8a4a44');
+  const thread = createRope({ segments: 64, radius: .007, color: '#fff1e6' }), SPAN = thread.mesh.geometry.index.count, RIB = SPAN / 64;
+  thread.mesh.material.emissive.set('#8a4a44'); thread.mesh.name = THREAD;
   const eye = new Vector3(), curve = new CatmullRomCurve3([
     new Vector3(-.56,.74,-.16), new Vector3(-.64,1.32,-.21), new Vector3(-.28,1.81,-.28),
     new Vector3(.12,2.01,-.15), new Vector3(.025,2.14,-.1), new Vector3(-.06,1.97,-.05), eye,
   ]);
   root.add(needle, thread.mesh);
   const trace = (t, p) => curve.getPoint(t,p);
-  return (time) => {
+  return (time, grown) => {
+    thread.mesh.geometry.setDrawRange(0, Math.round(grown * SPAN / RIB) * RIB);
     spool.rotation.y = .31 * time;
     needle.rotation.z = -.36 - .085 * Math.sin(1.84*time);
     needle.updateMatrix();
@@ -53,8 +57,20 @@ function threadLoop(root, props, spool) {
   };
 }
 
+// Les trois bobines de la tenue, et le brin qui en traîne : le mannequin s'habille de leur fil, elles sont là dès l'ouverture.
+function reels(root, props) {
+  const spools = [['corps', -.46, .31, .39], ['second', -.24, .58, .27], ['bas', -.59, -.16, .62]].map(([part, x, z, size]) => {
+    const g = props.spool('#fbf0da', size);
+    g.position.set(x, 0, z); root.add(g);
+    return { part, g, size };
+  });
+  const strand = cable([[-.46,.38,.45],[-.51,.24,.54],[-.5,.013,.81],[-.06,.009,.96],[.14,.009,.78],[.018,.009,.68],[-.08,.01,.82],[.28,.012,1.06],[.5,.012,.95]], .009);
+  add(root, strand, material('#fff1e6'));
+  return spools;
+}
+
 // La table basse : boîte à chapeau, pelote piquée d'épingles, ciseaux plantés, dé, mètre et craies.
-function notions(root, props) {
+function notions(root, props, spools) {
   const box = props.group('boite', 'boite_laiton'), cushion = props.group('pelote_velours', 'pelote_metal', 'pelote_perles');
   cushion.position.z = .09;
   const blades = ['ciseaux_a', 'ciseaux_b'].map((n) => props.make(n)), pair = new Group().add(...blades, props.make('ciseaux_vis'));
@@ -68,20 +84,13 @@ function notions(root, props) {
     put(props.make('fer'), .84, 0, -.36, .92, [0, -.7, 0]),
     put(props.make('perroquet'), .3, .37, -.47, .82, [.24, .5, -.12]),
   );
-  const spools = [['corps', -.46, .31, .39], ['second', -.24, .58, .27], ['bas', -.59, -.16, .62]].map(([part, x, z, size]) => {
-    const g = props.spool('#fbf0da', size);
-    g.position.set(x, 0, z); root.add(g);
-    return { part, g, size };
-  });
-  const strand = cable([[-.46,.38,.45],[-.51,.24,.54],[-.5,.013,.81],[-.06,.009,.96],[.14,.009,.78],[.018,.009,.68],[-.08,.01,.82],[.28,.012,1.06],[.5,.012,.95]], .009);
-  add(root, strand, material('#fff1e6'));
   const wind = threadLoop(root, props, spools[2].g);
-  return { spools, wind(time) {
-    wind(time);
+  return (time, grown) => {
+    wind(time, grown);
     // Les lames s'entrouvrent à peine, comme si on venait de les poser.
     const open = .13 + .035 * Math.sin(time * .8);
     blades[0].rotation.z = -open; blades[1].rotation.z = open;
-  } };
+  };
 }
 
 // Le tissu passe à plat sous le pied, s'arrondit au bord de la table et tombe en plis.
@@ -192,13 +201,25 @@ function contact(root) {
   add(root, new PlaneGeometry(2.08,1.4).rotateX(-PI/2), mat, 0,.001,.07);
 }
 
+/**
+ * Les deux postes de couture. Les bobines sont là tout de suite ; les autres outils attendent `furnish`, puis `land`.
+ * @param {object} scene @param {object} props outils de l'atelier (props.js)
+ */
 export function createHaberdashery(scene, props) {
-  const left = new Group(), right = new Group(), room = new Group();
-  const { spools, wind } = notions(left, props), sew = machine(right, props);
-  const fibres = floatingFibres(scene);
-  left.name = 'Mercerie'; right.name = 'Machine à coudre';
-  contact(left); contact(right);
+  const left = new Group(), right = new Group(), room = new Group(), table = new Group(), bench = new Group(), stations = [table, bench];
+  const spools = reels(left, props), fibres = floatingFibres(scene);
+  left.name = 'Mercerie'; right.name = 'Machine à coudre'; table.name = 'Outils'; bench.name = 'Établi';
+  stations.forEach((s) => { s.visible = false; });
+  left.add(table); right.add(bench);
   room.add(left, right); scene.add(room);
+  // `since` : début de la pose sur l'horloge de la scène, `null` si la prochaine image doit le donner.
+  let wind = null, sew = null, landing = [], since = null, landed = 0;
+
+  /** Pose chaque outil à son tour. @param {number} t secondes depuis le début de la pose, `Infinity` pour tout poser d'un coup */
+  function settle(t) {
+    landing.forEach(({ o, size }, i) => o.scale.setScalar(Math.max(LANDING.tiny, size * easing.back(clamp((t - i * LANDING.gap) / LANDING.each)))));
+    landed = clamp(t / (LANDING.each + landing.length * LANDING.gap));
+  }
 
   // Les accessoires restent au fond de chaque poste. La piste se dégage au déroulé du ruban.
   function layout(step, open, camera, aspect) {
@@ -226,10 +247,23 @@ export function createHaberdashery(scene, props) {
   return {
     spools, layout,
     /** Place des outils : elle change quand la caméra passe derrière eux. */
-    get staging() { return [room.rotation.y, ...room.children.map((s) => s.scale.x)].map((v) => v.toFixed(2)).join(' '); },
+    get staging() { return [room.rotation.y, ...room.children.map((s) => s.scale.x), landed].map((v) => v.toFixed(2)).join(' '); },
+    /** Installe les grands outils, une fois arrivés, sans les montrer. @returns {Group[]} ce qu'il reste à préparer pour la carte graphique */
+    furnish() {
+      if (wind) return stations;
+      contact(table); wind = notions(table, props, spools); contact(bench); sew = machine(bench, props);
+      // Le fil n'est pas un outil : il court de la bobine à l'aiguille, et finit d'arriver avec le dernier.
+      landing = [bench, ...table.children.filter((o) => o.name !== THREAD)].map((o) => ({ o, size: o.scale.x }));
+      return stations;
+    },
+    /** Montre les outils. @param {boolean} soft un par un, sous les yeux du visiteur ; sinon d'un coup */
+    land(soft) { stations.forEach((s) => { s.visible = true; }); since = null; settle(soft ? 0 : Infinity); },
+    /** Finit la pose en cours : une image arrêtée ou exportée ne doit pas la surprendre à mi-chemin. */
+    rush() { if (bench.visible) settle(Infinity); },
     animate(time) {
-      if (left.visible) wind(time);
-      if (right.visible) sew(time);
+      if (bench.visible && landed < 1) { since ??= time; settle(time - since); }
+      if (bench.visible && left.visible) wind(time, landed);
+      if (bench.visible && right.visible) sew(time);
       fibres.value = time;
     },
     setColors(design) {

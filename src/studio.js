@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { PARADE, PASSAGES } from './collection.js';
 import { hexOf } from './config.js';
 import { loadGeometry } from './core/geometry.js';
+import { once } from './core/once.js';
 import { createRenderer } from './core/renderer.js';
 import { clamp, lerp } from './core/sdf.js';
 import { damp } from './core/tween.js';
@@ -11,7 +12,9 @@ import { prepareLogo } from './logo/pipeline.js';
 import { HOOP } from './scene/hoop.js';
 import { createDark } from './scene/noir.js';
 import { createPetals } from './scene/petales.js';
+import { mapsUnder } from './scene/props.js';
 import { RACK } from './scene/rack.js';
+import { createDecor } from './studio/decor.js';
 import { createTailor } from './studio/epingles.js';
 import { build } from './studio/montage.js';
 import { createParade } from './studio/parade.js';
@@ -188,12 +191,22 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     away.forEach((o) => { o.visible = true; }); garment.setVisible(wardrobe.dressed);
     await ready;
   }
-  let finishing = null;
-  /** Ce dont on pouvait se passer pour ouvrir : la trame du tambour et les reliefs des outils. Un visiteur qui économise ses données garde des outils lisses. */
-  async function finish() {
-    await stock.reserve.fetch(['weaves/popeline']); hoop.setWeave(weaveTexture('popeline')); await compile(hoop.root);
-    if (!navigator.connection?.saveData) await parts.props.engrave(stock.reliefs);
+  /** Prépare un groupe, puis envoie ses images à la carte graphique une par une : toutes ensemble, elles feraient sauter l'écran. */
+  async function warm(seen) {
+    await compile(seen);
+    for (const map of mapsUnder(seen)) { renderer.initTexture(map); await tick(); }
   }
+  // Les grands outils se posent quand rien ne se brode, ne se tisse, ne défile ni ne s'exporte : leur préparation ferait sauter des images.
+  const decor = createDecor({
+    stock, props: parts.props, stage, hoop, compile: warm,
+    quiet: () => !timeline.busy && !hoop.working && !override && !parade.look && document.body.dataset.vue !== 'rendu', shown: () => !calm && store.get().step !== 'accueil',
+  });
+  const weaveHoop = once(async () => { await stock.reserve.fetch(['weaves/popeline']); hoop.setWeave(weaveTexture('popeline')); await compile(hoop.root); });
+  /** Ce dont on pouvait se passer pour ouvrir : les grands outils, la trame du tambour, puis les reliefs. Un visiteur qui économise ses données garde des outils lisses. */
+  const finish = once(async () => {
+    await Promise.all([decor.place(), weaveHoop()]);
+    if (!navigator.connection?.saveData) await parts.props.engrave(stock.reliefs);
+  });
 
   store.subscribe(react);
   mannequin.setFinish(store.get().mannequin);
@@ -203,8 +216,10 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   wardrobe.refreshDesign();
   show.update(0.016); wardrobe.reset();
   rig.cut('accueil');
+  await decor.open();
   await prime();
   emit('progress', 1);
+  decor.place().catch(() => { /* `finish` le redemande */ });
 
   // Une attitude prise d'un coup : le tissu repart de sa place sur elle. En la rattrapant depuis l'ancienne, il traverserait les jambes.
   const repose = () => { show.update(0); root.updateMatrixWorld(true); wardrobe.reset(); };
@@ -219,7 +234,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     /** Une pièce choisie se charge encore : la tenue de l'écran est la précédente. */
     get fetching() { const { design } = asked(); return arrivals.lacks(design) || isFetching(parts, design) || fabrics.waits(design); },
     /** Va chercher ce qui n'était pas nécessaire pour ouvrir. À appeler une fois l'atelier à l'écran. @returns {Promise<void>} */
-    finish: () => (finishing ??= finish().catch((e) => { finishing = null; throw e; })),
+    finish,
     /** Salle affichée : celle du passage pendant le grand défilé, celle du visiteur sinon. */
     get decor() { return parade.look?.set ?? store.get().set; },
     /**
@@ -238,7 +253,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     /** La table lumineuse (lumineuse/scene.js), si elle est chargée. */
     get lumineuse() { return lumineuse; },
     /** @param {(studio: object) => Promise<object>} create */
-    async light(create) { lumineuse ??= await create({ ...parts, emit }); return lumineuse; },
+    async light(create) { await decor.tools(); lumineuse ??= await create({ ...parts, emit }); return lumineuse; }, // la table prend ses ciseaux au décor
     /** La tenue portée peut-elle repasser sur la table ? */
     get recuts() { return Boolean(lumineuse && !calm && cut && cut.type === store.get().design.type); },
     /** Rejoue la coupe de la tenue portée. */
@@ -255,7 +270,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     async borrow(next, work) {
       lumineuse?.stop(); await recast.settled();
       const before = { x: root.position.x, z: root.position.z, dressed: wardrobe.dressed };
-      revers.reset(); override = { ...store.get(), ...next };
+      stage.rush(); revers.reset(); override = { ...store.get(), ...next };
       dark.mesh.visible = false; // la salle peut finir de se rallumer après le défilé
       try { await arrivals.open(asked().design); await fabrics.open(asked().design); await wardrobe.wear(); return await work(); } finally {
         override = null;

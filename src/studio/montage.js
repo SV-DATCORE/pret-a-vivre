@@ -75,6 +75,7 @@ export async function build({ renderer, stock, design, emit, pause }) {
   mannequin = createMannequin(geo);
   emit('progress', BUILT.mannequin); await pause();
   const first = await firstLook(arrivals, design);
+  stock.orderDecor(); // tout ce qu'il faut pour ouvrir est arrivé : le décor ne prend la place de rien
   garments[first.type]; // la tenue portée se prépare ici, entre deux images
   emit('progress', BUILT.tenue); await pause();
   const stage = createStage(scene, renderer, props, sky); await pause();

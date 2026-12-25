@@ -10,6 +10,7 @@ import './style.css';
 import './monde/monde.css';
 import { PARADE } from './collection.js';
 import { NAME } from './config.js';
+import { once } from './core/once.js';
 import { createRenderer } from './core/renderer.js';
 import { line } from './core/reprise.js';
 import { download as makeFile } from './export/index.js';
@@ -70,7 +71,6 @@ const cutting = () => Boolean(house.studio?.lumineuse?.playing);
 // Pendant qu'on taille un dessin, la scène attend derrière la table.
 const busy = () => filming() || Boolean(house.table?.opened) || Boolean(house.cloth?.opened) || house.held || cutting();
 const addressOf = (step) => (step === HOME ? location.pathname + location.search : `#${step}`);
-const once = (make) => { let made = null; return () => (made ??= make().catch((e) => { made = null; throw e; })); };
 
 const panels = {}, house = { entrance: null, studio: null, table: null, legende: null, building: false, urgent: false, held: false };
 // Les fichiers de l'atelier : le rideau suit ce qui est vraiment arrivé. Une fois l'atelier monté, ce qui arrive encore ne regarde plus le rideau.
@@ -156,7 +156,6 @@ function narrate(mot) {
 // Table de coupe : chargée à la première demande, comme les toiles qu'elle retaille.
 const openTable = once(async () => {
   const { createTable } = await import('./dessin/table.js');
-  if (!calm) openLight().catch((e) => console.error(e));
   house.table = createTable({
     host: document.body, studio: house.studio, small: mobile, onOpen: () => loop.pause(), onClose: () => loop.resume(),
     onWorn: async (done) => { store.dispatch('set', { tab: 'couleurs' }); house.studio.rig.to('tenue'); if ([null, document.body].includes(document.activeElement)) focusTitle(); else keepFocus(document.activeElement); await done; if (store.get().step === 'tenue') shell.notify('Votre dessin est sur le mannequin. Changez ses couleurs, sa matière et sa griffe.'); },
@@ -168,6 +167,7 @@ async function draw(file = null) {
   try {
     await go('tenue');
     if (!house.studio || store.get().step !== 'tenue') return;
+    if (!calm) openLight().catch((e) => console.error(e)); // une lumière qui n'a pas pu venir se retente à chaque dessin
     await openTable(); house.table.open(file);
   } catch (e) { console.error(e); shell.notify('La table de coupe n’a pas pu s’ouvrir. Vérifiez votre connexion, puis réessayez.'); }
 }

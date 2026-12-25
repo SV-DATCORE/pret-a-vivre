@@ -4,12 +4,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseGeometry } from '../src/core/geometry.js';
 import { reduced } from '../src/ui/loupe.js';
+import { toolsApart } from './glb.mjs';
 import { foldGeometry } from './plis.mjs';
 
-const HEAVY = 50000; // un relief plus lourd attend que l'atelier soit ouvert, en octets
-// Un pixel de relief plat, en attendant le vrai. Chacun à son nom : le lecteur de three.js confond deux images de même adresse.
-const flat = (name) => `data:image/png;name=${name};base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNoaPgPAAODAgAApfuJAAAAAElFTkSuQmCC`;
-const GLB = { head: 12, chunk: 8 };
 const bufferOf = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 
 /** Les pièces de geometrie.bin, chacune à son adresse. La ceinture va avec le pantalon : elle se règle sur sa taille. @param {object} geo @returns {Record<string, object>} */
@@ -29,35 +26,6 @@ export function motionTree(buffer) {
 // Une rotation prolonge d'ordinaire celle des deux images d'avant : 21 os, 4 nombres.
 const FRAME = 21 * 4, TURNING = [[FRAME, 1], [FRAME, 2]];
 
-/** Met à part les gros reliefs des outils. Un relief plat tient leur place dans le fichier. @param {Uint8Array} source un fichier .glb @returns {{ glb: Uint8Array, images: Record<string, Uint8Array> }} */
-export function imagesApart(source) {
-  const view = new DataView(source.buffer, source.byteOffset), size = view.getUint32(GLB.head, true), json = JSON.parse(new TextDecoder().decode(source.subarray(GLB.head + GLB.chunk, GLB.head + GLB.chunk + size)));
-  const bin = source.subarray(GLB.head + 2 * GLB.chunk + size), images = {}, chunks = [], freed = new Set();
-  let end = 0;
-  const keep = ({ byteOffset = 0, byteLength }) => { const at = end; chunks.push({ at, bytes: bin.subarray(byteOffset, byteOffset + byteLength) }); end = Math.ceil((at + byteLength) / 4) * 4; return at; };
-  json.images = json.images.map((image) => {
-    const { byteOffset = 0, byteLength } = json.bufferViews[image.bufferView];
-    if (!image.name.endsWith('_relief') || byteLength < HEAVY) return image;
-    images[image.name] = bin.subarray(byteOffset, byteOffset + byteLength); freed.add(image.bufferView);
-    return { name: image.name, uri: flat(image.name), mimeType: 'image/png' };
-  });
-  json.bufferViews = json.bufferViews.map((v, i) => {
-    if (freed.has(i)) return { buffer: 0, byteOffset: 0, byteLength: 4 }; // garde sa place : les autres vues se comptent par leur rang
-    const packed = v.extensions?.EXT_meshopt_compression;
-    if (packed) return { ...v, extensions: { ...v.extensions, EXT_meshopt_compression: { ...packed, byteOffset: keep(packed) } } };
-    return { ...v, byteOffset: keep(v) };
-  });
-  json.buffers = json.buffers.map((b, i) => (i ? b : { ...b, byteLength: end }));
-  return { glb: assemble(source, json, chunks, end), images };
-}
-function assemble(source, json, chunks, end) {
-  const text = new TextEncoder().encode(JSON.stringify(json)), size = Math.ceil(text.length / 4) * 4, start = GLB.head + GLB.chunk, out = new Uint8Array(start + size + GLB.chunk + end).fill(32, start, start + size), view = new DataView(out.buffer);
-  out.set(source.subarray(0, start)); view.setUint32(8, out.length, true); view.setUint32(GLB.head, size, true); out.set(text, start);
-  view.setUint32(start + size, end, true); view.setUint32(start + size + 4, 0x004e4942, true); // « BIN »
-  chunks.forEach(({ at, bytes }) => out.set(bytes, start + size + GLB.chunk + at));
-  return out;
-}
-
 const SAMPLE = 96, WEAVE = 256; // côté d'un échantillon et d'une armure, en pixels
 /** Les armures de la maison en petit, comme celles de compte-fils.bin : on les voit toutes avant d'en charger une. @param {Record<string, { image: Uint8Array }>} weaves trois octets par pixel */
 export const samplesOf = (weaves) => Object.fromEntries(Object.entries(weaves).map(([name, { image }]) => [name, reduced(Uint8Array.from({ length: 4 * WEAVE * WEAVE }, (_, i) => (i % 4 === 3 ? 0 : image[3 * (i >> 2) + (i % 4)])), WEAVE, SAMPLE)]));
@@ -69,7 +37,7 @@ const CUTS = {
     return Object.fromEntries(Object.entries({ ...piecesOf(geo), echantillons: samplesOf(geo.weaves) }).map(([address, tree]) => [address, foldGeometry(tree)]));
   },
   'mouvements.bin': (bytes) => ({ mouvements: foldGeometry(motionTree(bufferOf(bytes)), TURNING) }),
-  'accessoires.glb': (bytes) => { const { glb, images } = imagesApart(bytes); return { outils: glb, ...images }; },
+  'accessoires.glb': (bytes) => { const { glbs, images } = toolsApart(bytes); return { ...glbs, ...images }; },
 };
 const whole = (name) => (bytes) => ({ [name.replace(/\.\w+$/, '')]: bytes });
 const typeOf = (bytes, name) => (bytes[8] === 0x57 && bytes[9] === 0x45 ? 'webp' : name.split('.').at(-1)); // « WE » : une image

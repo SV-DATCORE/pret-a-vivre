@@ -166,7 +166,8 @@ L'atelier ne télécharge que la tenue à porter, puis chaque pièce à son prem
 - `src/core/livraison.js` compte les octets reçus : c'est ce que montre le fil du rideau jusqu'à 80 %, le montage fait le reste.
 - `src/core/reprise.js` rattrape les coupures : un fichier 3D coupé reprend où il en était, ou repart du début quand c'est moins lourd (la suite d'un fichier voyage sans compression). Vingt secondes sans un octet valent une coupure, et un appareil hors ligne attend le retour du réseau. Après une trentaine de secondes sans rien recevoir, la page propose de recharger. Tout nouveau fichier de l'atelier passe par `line.bring`. Le code et la mise en page de l'accueil se redemandent aussi seuls (`index.html`).
 - `src/studio/reserve.js` dit de quelles pièces une tenue a besoin. En attendant, le mannequin garde la précédente ; si une pièce se perd, l'atelier le dit et la redemandera au prochain choix.
-- Le portant s'habille à la première visite de la Collection. Les gros reliefs des outils arrivent une fois l'atelier à l'écran, sauf si le visiteur économise ses données.
+- Les grands outils de couture ne retiennent pas l'ouverture. `scripts/glb.mjs` découpe `accessoires.glb` en deux : `outils` (podium, bobines, tambour, portant, épingles du public : la liste `FIRST_TOOLS`) et `decor` (tout le reste), qui part quand la tenue est arrivée. `src/studio/decor.js` attend un moment calme, prépare les outils sans figer l'écran, puis les pose un par un ; à la seconde visite, ils sont là d'emblée. Un outil dont l'atelier se sert dès l'ouverture doit entrer dans `FIRST_TOOLS`, sinon `props.make` ne le trouve pas.
+- Le portant s'habille à la première visite de la Collection. Les gros reliefs des outils arrivent en dernier, sauf si le visiteur économise ses données.
 
 ### Parcours de contrôle
 

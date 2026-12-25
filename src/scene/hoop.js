@@ -54,7 +54,7 @@ export function createHoop(props) {
   const rope = createRope({ radius: 0.0042, segments: 48 }), tail = createRope({ radius: 0.0036, segments: 14 });
   const stand = props.spool('#04603f', 0.545);
   stand.position.set(0, -HOOP.y, 0);
-  const squeegee = props.group('raclette_bois', 'raclette_lame');
+  const squeegee = new Group(); // arrive avec le décor (`furnish`)
   squeegee.scale.setScalar(0.68);
   squeegee.rotation.x = 0.95;
   squeegee.visible = false;
@@ -114,6 +114,8 @@ export function createHoop(props) {
     root, tip, art, cloth,
     get threads() { return threads; }, get working() { return Boolean(job); }, get progress() { return job?.count ? job.done / job.count : 1; }, get stitched() { return Math.floor(job?.done ?? logo?.program.count ?? 0); },
     setFabric(hex) { linen.color.set(hex); },
+    /** Donne sa raclette au poste, une fois le décor arrivé. @returns {Group} ce qu'il reste à préparer pour la carte graphique */
+    furnish() { if (!squeegee.children.length) squeegee.add(props.group('raclette_bois', 'raclette_lame')); return squeegee; },
     /** Donne sa trame au tissu tendu. @param {object} weave armure chargée, voir `weaveTexture` */
     setWeave(weave) { weave.wrapS = weave.wrapT = RepeatWrapping; weave.repeat.set(26, 26); linen.normalMap = weave; plain.dispose(); },
     setLogo(next, finish) {

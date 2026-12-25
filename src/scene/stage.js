@@ -90,6 +90,8 @@ export function createStage(scene, renderer, props, panorama) {
     /** Part de lumière ambiante du décor en cours. */
     get ambient() { return mood.ambient; },
     get staging() { return workshop.staging; },
+    /** Le décor : `furnish` l'installe sans le montrer, `land` le pose, `rush` finit de le poser. */
+    furnish: workshop.furnish, land: workshop.land, rush: workshop.rush,
     // Change d'ambiance en fondu ; `timeline` vient du studio.
     setMood(name, timeline, duration = 1.1) {
       if (!Object.hasOwn(SETS, name)) return;

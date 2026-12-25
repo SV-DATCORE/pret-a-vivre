@@ -51,6 +51,7 @@ export function createRender({ studio, store, host, notify, onSave }) {
     try {
       await painted(); if (stale()) return;
       studio.revers.reset(); // le rendu montre la création, pas son revers
+      stage.rush();
       outfit ??= stillOutfit(studio, store.get());
       staging = stage.staging;
       await tracer.load(freeze({ studio, outfit }), { panorama: stage.panorama, wall: stage.gallery.bay(renderer), floor, fresh: () => !stale() });

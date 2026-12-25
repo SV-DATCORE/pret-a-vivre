@@ -287,6 +287,24 @@ Limites connues : un fichier repris au milieu n'est pas gardé par le navigateur
 
 Pas encore vérifié : un vrai téléphone sur un vrai réseau faible, et Safari sur iPhone.
 
+### L'ouverture sans le décor
+
+Fait et publié le 25 décembre 2026. Les grands outils de couture (ciseaux, pelote, boîte, machine) pesaient un tiers de ce qu'il fallait attendre. L'atelier ouvre maintenant avec le podium, les bobines et la tenue ; les outils partent dès que la tenue est arrivée, puis se posent un par un quand rien ne se tisse, ne se brode ni ne s'exporte.
+
+Mesuré sur ordinateur, première visite directement sur l'atelier, ligne de 125 Ko/s (1 Mbit/s) partagée par tous les fichiers :
+
+| | En ligne | Sans attendre le décor |
+|---|---|---|
+| Outils à recevoir avant d'ouvrir | 1 134 Ko | 377 Ko |
+| Atelier ouvert (deux mesures) | 29,2 s et 32,1 s | 23,1 s et 24,8 s |
+
+- Les outils sont en place environ six secondes après l'ouverture sur cette ligne ; l'image finale est la même.
+- À la seconde visite, ils sont là d'emblée et l'atelier s'ouvre aussi vite qu'avant (1,6 s).
+- Processeur quatre fois plus lent : la pose coûte au pire une image de 146 ms.
+- Un décor perdu ou abîmé n'empêche pas d'ouvrir ; il se redemande.
+
+Limites connues : une photo exportée avant l'arrivée des outils ne les montre pas ; une sérigraphie lancée dans ces mêmes secondes se joue sans sa raclette.
+
 ## Des idées pour l'atelier idéal
 
 Classées par ce qu'elles apportent, à garder ou à écarter :
