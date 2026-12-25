@@ -29,6 +29,16 @@ export function createKit(ctx, out) {
     envol: (t) => { hiss(t, { from: 700, to: 3600, q: 1.4, peak: 0.14, attack: 0.5, decay: 1.5 }); },
     pose: (t) => { tone(t, { from: 392, to: 392, peak: 0.12, decay: 0.35 }); tone(t + 0.08, { from: 587, to: 587, peak: 0.1, decay: 0.5 }); },
     fin: (t) => { [523, 659, 784].forEach((f, i) => tone(t + i * 0.07, { from: f, peak: 0.08, decay: 0.45 })); },
+    // La table lumineuse : elle monte, le tube s'allume, le papier se pose, les plombs le tiennent.
+    table: (t) => { tone(t, { from: 58, to: 92, peak: 0.16, attack: 0.5, decay: 0.7 }); hiss(t, { type: 'lowpass', from: 220, to: 420, peak: 0.09, attack: 0.6, decay: 0.5 }); tone(t + 1.02, { from: 96, to: 48, peak: 0.24, decay: 0.16 }); },
+    lampe: (t) => { [0, 0.09, 0.21, 0.4].forEach((d) => hiss(t + d, { from: 5200, q: 3, peak: 0.04, decay: 0.02 })); tone(t + 0.36, { type: 'triangle', from: 200, peak: 0.022, attack: 0.12, decay: 0.8 }); },
+    papier: (t) => { hiss(t, { from: 1800, to: 4600, q: 0.7, peak: 0.1, attack: 0.16, decay: 0.42 }); hiss(t + 0.42, { from: 900, q: 0.8, peak: 0.12, decay: 0.09 }); },
+    plomb: (t) => { tone(t, { from: 170, to: 84, peak: 0.2, decay: 0.09 }); hiss(t, { from: 2900, q: 5, peak: 0.05, decay: 0.03 }); },
+    trace: (t) => { hiss(t, { from: 3000, to: 5200, q: 6, peak: 0.045, attack: 0.3, decay: 1.4 }); },
+    // Une paire de lames : elles glissent, puis se ferment.
+    ciseaux: (t) => { hiss(t, { type: 'highpass', from: 4200, to: 7400, q: 3, peak: 0.075, attack: 0.09, decay: 0.12 }); tone(t + 0.19, { type: 'triangle', from: 3100, to: 2500, peak: 0.03, decay: 0.05 }); hiss(t + 0.19, { from: 5600, q: 2, peak: 0.1, decay: 0.035 }); },
+    etoffe: (t) => { hiss(t, { from: 500, to: 2100, q: 1.2, peak: 0.1, attack: 0.35, decay: 0.7 }); [660, 880].forEach((f, i) => tone(t + 0.1 + i * 0.12, { from: f, peak: 0.035, attack: 0.08, decay: 0.7 })); },
+    couture: (t) => { for (let k = 0; k < 9; k++) { hiss(t + k * 0.075, { from: 2600, q: 4, peak: 0.07, decay: 0.02 }); tone(t + k * 0.075, { from: 190, to: 90, peak: 0.06, decay: 0.026 }); } },
     clic: (t) => { tone(t, { from: 900, to: 500, peak: 0.05, decay: 0.04 }); },
     declic: shutter,
     flash: (t) => { [0, 0.36, 0.66, 0.98].forEach((d) => shutter(t + d)); },

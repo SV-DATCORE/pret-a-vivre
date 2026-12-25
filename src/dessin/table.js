@@ -32,11 +32,12 @@ const painted = (data, size) => { const canvas = Object.assign(document.createEl
 const wordsOf = (e) => { if (e.constructor === Error) return e.message; console.error(e); return WORDS.panne; };
 
 /**
- * @param {{ host: HTMLElement, studio: object, small: boolean, onOpen: () => void, onClose: () => void, onWorn: () => void }} parts
- *   `small` : téléphone, la feuille est peinte plus petite ; `onWorn` : la tenue est cousue et portée
+ * @param {{ host: HTMLElement, studio: object, small: boolean, onOpen: () => void, onClose: () => void, onWorn: (done: Promise<boolean>) => void }} parts
+ *   `small` : téléphone, la feuille est peinte plus petite ; `onWorn` : la tenue est cousue ; `done` se tient quand elle est entière sur le mannequin
  */
 export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   const { geo } = studio, atelier = createAtelier(async () => ({ toiles: await loadGeometry(toilesUrl), figure: geo.body.figure, below: geo.bottoms.trousers.position }));
+  let shown = null; // l'image dont la coupe a déjà été montrée : une retouche se tisse sans repasser sur la table lumineuse
   let source = null, drawing = null, seen = null, plan = null, cut = null, settled = null, working = false, sorting = false;
   const turns = { task: 0, sort: 0, measure: 0 }; // la dernière demande de chaque sorte compte seule
 
@@ -148,8 +149,8 @@ export function createTable({ host, studio, small, onOpen, onClose, onWorn }) {
   const stitch = () => busy(WORDS.couture, async (current) => {
     const size = small ? SHEET.small : SHEET.large, made = await atelier.ask('coudre', { ...wishOf(plan), traits: plan.traits, dos: plan.dos, size });
     if (!current() || !dialog.open) return;
-    studio.wearDrawing({ geo: made.geo, bas: made.bas, model: modelOf(made, { feuille: painted(made.sheet, size), vignette: drawing.vignette, planche: drawPlanche(drawing.vue, made.calage, drawing.vue.width / seen.w) }) });
-    close(); onWorn();
+    const piece = { geo: made.geo, bas: made.bas, model: modelOf(made, { feuille: painted(made.sheet, size), vignette: drawing.vignette, planche: drawPlanche(drawing.vue, made.calage, drawing.vue.width / seen.w) }) }, play = shown !== source;
+    shown = source; close(); onWorn(studio.wearDrawing(piece, { plat: made.plat, view: drawing.vue, mask: seen.mask, wide: seen.w, play }));
   });
 
   function close() { if (dialog.open) dialog.close(); }

@@ -1,5 +1,5 @@
-// Façonne dans Blender les outils de couture et la lumière de l'atelier : src/assets/accessoires.glb et src/assets/atelier.exr.
-// node scripts/outils.mjs [outils|lumiere] [dossier de vues de contrôle]      (BLENDER=chemin si Blender n'est pas à sa place habituelle)
+// Façonne dans Blender les outils de couture, la table lumineuse et la lumière de l'atelier : src/assets/accessoires.glb, table.glb et atelier.exr.
+// node scripts/outils.mjs [outils|table|lumiere] [dossier de vues de contrôle]      (BLENDER=chemin si Blender n'est pas à sa place habituelle)
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 const HOME = 'C:/Program Files/Blender Foundation', MAC = '/Applications/Blender.app/Contents/MacOS/Blender';
 const FONT = resolve('src/assets/polices/playwrite-fr-trad-200.woff2');
-const JOBS = { outils: { script: 'fabrique', out: 'src/assets/accessoires.glb' }, lumiere: { script: 'lumiere', out: 'src/assets/atelier.exr' } };
+const JOBS = { outils: { script: 'fabrique', out: 'src/assets/accessoires.glb' }, table: { script: 'table', out: 'src/assets/table.glb' }, lumiere: { script: 'lumiere', out: 'src/assets/atelier.exr' } };
 
 const installed = () => {
   const versions = existsSync(HOME) ? readdirSync(HOME).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map((v) => `${HOME}/${v}/blender.exe`) : [];
@@ -16,7 +16,7 @@ const installed = () => {
 
 function forge(name, sheet, work) {
   const { script, out } = JOBS[name], made = join(work, out.split('/').at(-1));
-  const extra = name === 'outils' ? [work, FONT, ...(sheet ? [sheet] : [])] : sheet ? [join(sheet, 'lumiere.png')] : [];
+  const extra = name !== 'lumiere' ? [work, FONT, ...(sheet ? [sheet] : [])] : sheet ? [join(sheet, 'lumiere.png')] : [];
   const run = spawnSync(process.env.BLENDER ?? installed(), ['--background', '--factory-startup', '-noaudio', '--python-exit-code', '1', '--python', `tools/outils/${script}.py`, '--', made, ...extra], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (run.error) throw new Error(`Blender n’a pas démarré (${run.error.message}). Indiquer son chemin dans la variable BLENDER.`);
   if (run.status !== 0 || !existsSync(made)) throw new Error(`Blender a échoué :\n${run.stdout}\n${run.stderr}`);

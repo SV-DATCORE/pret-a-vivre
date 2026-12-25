@@ -89,23 +89,27 @@ export function sampled({ data, w, h }, x, y) {
   return [at(0), at(1), at(2)];
 }
 
-/** Endroit du dessin d'une manche sous un point du bras. L'image montre le bras droit du mannequin à gauche. */
+/** Endroit du dessin d'une manche : `t`, de l'épaule (0) au poignet (1) ; `across`, du dessous du bras (-1) au dehors (1). L'image montre le bras droit du mannequin à gauche. */
 function onSleeve({ dessin: { bras } }) {
   if (!bras) return null;
-  return ([x, y], long, wide) => {
-    const { tip, cuff, middle, half, side } = bras[x < 0 ? 'gauche' : 'droite'], dx = Math.abs(x) - S[0], dy = y - S[1];
-    const t = clamp((dx * ARM_DIR[0] + dy * ARM_DIR[1] + CAP) / (long + CAP)), across = (dx * -ARM_DIR[1] + dy * ARM_DIR[0]) / wide; // vers l'extérieur du bras
+  return (x, t, across, inset = INSET) => {
+    const { tip, cuff, middle, half, side } = bras[x < 0 ? 'gauche' : 'droite'];
     const at = t * (STATIONS - 1), i = Math.min(STATIONS - 2, Math.floor(at)), m = lerp(middle[i], middle[i + 1], at - i), r = lerp(half[i], half[i + 1], at - i);
-    const way = [cuff[0] - tip[0], cuff[1] - tip[1]], l = Math.hypot(...way) || 1, off = m + clamp(across, -1, 1) * r * INSET;
+    const way = [cuff[0] - tip[0], cuff[1] - tip[1]], l = Math.hypot(...way) || 1, off = m + across * r * inset;
     return [tip[0] + way[0] * t + (side * way[1] * off) / l, tip[1] + way[1] * t - (side * way[0] * off) / l];
   };
 }
 
-/** Demi-largeur de la manche cousue, le long du bras. */
-function sleeveWidths({ position, simIndex, piece }) {
-  const list = new Float32Array(24).fill(0.035);
-  simIndex.forEach((s, i) => { if (piece[i] !== PIECE.sleeveL && piece[i] !== PIECE.sleeveR) return; const dx = Math.abs(position[3 * s]) - S[0], dy = position[3 * s + 1] - S[1], r = clamp(Math.round((dx * ARM_DIR[0] + dy * ARM_DIR[1]) / 0.03), 0, 23); list[r] = Math.max(list[r], Math.abs(dx * -ARM_DIR[1] + dy * ARM_DIR[0])); });
-  return (t) => list[clamp(Math.round(t / 0.03), 0, 23)];
+const CUFF_STEP = 0.03, TUBE = 0.06; // finesse du relevé d'une manche ; en deçà de cette distance de l'épaule, elle n'entoure pas encore le bras : elle garde la largeur qui suit
+/** Place de chaque point d'une manche cousue : à quelle part de sa longueur, lue sur le patron, et de quel côté du bras. */
+function alongSleeve({ position, simIndex, piece, pattern }) {
+  const beside = (i) => { const s = 3 * simIndex[i]; return (Math.abs(position[s]) - S[0]) * -ARM_DIR[1] + (position[s + 1] - S[1]) * ARM_DIR[0]; }, rank = (v) => Math.round(v / CUFF_STEP), rows = new Map();
+  let long = 0.1;
+  piece.forEach((p, i) => { if (p !== PIECE.sleeveL && p !== PIECE.sleeveR) return; const key = `${p} ${rank(pattern[2 * i + 1])}`, [low, high] = rows.get(key) ?? [Infinity, -Infinity], at = beside(i); long = Math.max(long, pattern[2 * i + 1]); rows.set(key, [Math.min(low, at), Math.max(high, at)]); });
+  return (i) => {
+    const far = pattern[2 * i + 1], own = rows.get(`${piece[i]} ${rank(far)}`), whole = far < TUBE ? rows.get(`${piece[i]} ${rank(Math.min(TUBE + CUFF_STEP, long))}`) ?? own : own;
+    return [clamp((far + CAP) / (long + CAP)), clamp(1 - (2 * (own[1] - beside(i))) / Math.max(1e-3, whole[1] - whole[0]), -1, 1)];
+  };
 }
 
 /** Place de chaque point en travers de sa pièce : -1 au bord gauche de l'image, 0 au milieu, 1 au bord droit. */
@@ -166,29 +170,30 @@ function facingOf({ position, simTris }) {
 
 /**
  * Place de chaque point du vêtement sur le dessin de face, et sur celui de dos s'il existe.
- * @returns {{ front: Float32Array, back: Float32Array, turned: Float32Array, flank: Float32Array }} pixels ; `turned` : positif sur le dos du vêtement ; `flank` : 1 sur les côtés
+ * @returns {{ front: Float32Array, back: Float32Array, turned: Float32Array, flank: Float32Array, laid: Float32Array }} pixels ; `turned` : positif sur le dos du vêtement ; `flank` : 1 sur les côtés ;
+ *   `laid` : la tenue posée à plat sur le dessin de face, dos sous le devant, sans rien dérouler
  */
 export function spotsOf(part, fiche, behind = null) {
-  const { position, simIndex, piece, pattern } = part, count = piece.length, half = halves(part), torso = onDrawing(fiche, half), sleeve = onSleeve(fiche), wide = sleeveWidths(part), share = across(part);
-  const rear = behind && onDrawing(behind, (side, y) => half(side === 'gauche' ? 'droite' : 'gauche', y)), rearSleeve = behind && onSleeve(behind), facing = facingOf(part), long = fiche.manches?.longueur ?? 1;
-  const front = new Float32Array(2 * count), back = new Float32Array(2 * count), turned = new Float32Array(count), flank = new Float32Array(count);
+  const { position, simIndex, piece, pattern } = part, count = piece.length, half = halves(part), torso = onDrawing(fiche, half), sleeve = onSleeve(fiche), share = across(part);
+  const rear = behind && onDrawing(behind, (side, y) => half(side === 'gauche' ? 'droite' : 'gauche', y)), rearSleeve = behind && onSleeve(behind), facing = facingOf(part), cuffed = alongSleeve(part);
+  const front = new Float32Array(2 * count), back = new Float32Array(2 * count), turned = new Float32Array(count), flank = new Float32Array(count), laid = new Float32Array(2 * count);
   const side = (i) => (piece[i] === PIECE.front ? -1 : piece[i] === PIECE.back ? 1 : piece[i] === PIECE.skirt ? Math.abs(Math.atan2(pattern[2 * i], -pattern[2 * i + 1])) / Math.PI * 4 - 1 : (S[2] - position[3 * simIndex[i] + 2]) * 40);
   const girth = (i, y) => Math.max(half(position[3 * simIndex[i]] < 0 ? 'gauche' : 'droite', Math.min(y, fiche.profil.haut)), 1e-3), roll = unrolled(part, share, (i) => side(i) > 0, girth);
   for (let i = 0; i < count; i++) {
     const s = 3 * simIndex[i], [x, y] = position.subarray(s, s + 2), p = piece[i], arm = p === PIECE.sleeveL || p === PIECE.sleeveR;
     if (arm && sleeve) {
-      const reach = (Math.abs(x) - S[0]) * ARM_DIR[0] + (y - S[1]) * ARM_DIR[1], seen = sleeve([x, y], long, wide(reach));
-      front.set(seen, 2 * i); back.set(rearSleeve ? rearSleeve([-x, y], long, wide(reach)) : seen, 2 * i);
+      const place = cuffed(i), seen = sleeve(x, ...place);
+      front.set(seen, 2 * i); laid.set(sleeve(x, ...place, 1), 2 * i); back.set(rearSleeve ? rearSleeve(-x, ...place) : seen, 2 * i);
     } else {
       // Les épaules, presque plates, suivent simplement la vue de face.
       const wide = girth(i, y), away = smoothstep(...FLANK, Math.abs(share(i))), round = away > 0 ? lerp(x, Math.sign(share(i)) * roll(i, y) * wide, away) : x, at = lerp(round, x, smoothstep(fiche.profil.haut - 0.06, fiche.profil.haut + 0.04, y)) * INSET;
-      front.set(torso(at, y), 2 * i); back.set(rear ? rear(-at, y) : torso(at, y), 2 * i);
+      front.set(torso(at, y), 2 * i); laid.set(torso(x, y), 2 * i); back.set(rear ? rear(-at, y) : torso(at, y), 2 * i);
       flank[i] = Math.max(smoothstep(...INKLESS, Math.min(Math.abs(share(i)), Math.abs(x) / wide)), 1 - smoothstep(...EDGEWAYS, facing[simIndex[i]]));
     }
     // La jupe est d'un seul tenant : son dos commence sur les côtés.
     turned[i] = side(i);
   }
-  return { front, back, turned, flank };
+  return { front, back, turned, flank, laid };
 }
 
 const SPILL = 1.6; // la couleur déborde de chaque triangle, en pixels : aucun liseré aux coutures

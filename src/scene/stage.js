@@ -59,6 +59,13 @@ export function createStage(scene, renderer, props, panorama) {
   const focus = new Vector3(), dark = new Color();
   const mood = { ...SETS.travail };
   let destination = SETS.travail, from = SETS.travail, sunk = 0, transition = gallery.transition('travail');
+  // Autour de la table lumineuse, la salle baisse et la lumière monte d'en bas.
+  const GROUND = '#8ea2d8', GLOW = new Color('#ffe2b4'), night = { hush: 0, glow: 0 };
+  const shine = () => {
+    const left = 1 - night.hush;
+    key.intensity = mood.key * left; rim.intensity = lerp(0.9, 1.8, mood.spot) * (1 - night.hush * 0.5); sky.intensity = mood.ambient * 0.8 * lerp(1, 0.6, night.hush) + night.glow * 0.55; sky.groundColor.set(GROUND).lerp(GLOW, night.glow);
+    scene.environmentIntensity = mood.ambient * GAIN * lerp(1, 0.5, night.hush); spot.intensity = mood.spot * 38 * left;
+  };
   const paint = (t) => {
     const a = from, b = destination, mix = (k) => lerp(a[k], b[k], t);
     wall.set(a.wall).lerp(new Color(b.wall), t);
@@ -66,7 +73,7 @@ export function createStage(scene, renderer, props, panorama) {
     mood.spot = s; mood.key = mix('key'); mood.ambient = mix('ambient');
     transition(t);
     ground.material.color.copy(dark.copy(wall).multiplyScalar(0.12)); ground.material.opacity = lerp(0.34, 0.6, s);
-    key.intensity = mood.key; rim.intensity = lerp(0.9, 1.8, s); sky.intensity = mood.ambient * 0.8; scene.environmentIntensity = mood.ambient * GAIN; spot.intensity = s * 38;
+    shine();
     cones.forEach((c) => { c.material.uniforms.uPower.value = s; c.visible = s > 0.01; });
   };
   paint(1);
@@ -91,6 +98,8 @@ export function createStage(scene, renderer, props, panorama) {
       transition = gallery.transition(name);
       return timeline ? timeline.run(duration, paint, { key: 'ambiance' }) : paint(1);
     },
+    /** Éteint une part de la salle (`hush`) et laisse la table l'éclairer par-dessous (`glow`), de 0 à 1. */
+    hush(level, glow) { Object.assign(night, { hush: level, glow }); shine(); },
     setColors(design) { workshop.setColors(design); button.material.color.set(hexOf(design.second)); },
     sink(t) { sunk = t; podium.position.y = lerp(0, SUNK, t); podium.visible = t < 0.999; },
     animate(dt, step, open, camera, aspect) {

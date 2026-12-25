@@ -149,7 +149,7 @@ export function createEtabli({ toiles, figure, below }) {
       const spots = { front: scaled(made.spots.front, k), back: scaled(made.spots.back, rear ? dos.image.grand.w / dos.image.petit.w : k), turned: made.spots.turned, flank: made.spots.flank };
       const sheet = dyed({ uv: made.geo.uv, index: made.geo.index.subarray(0, made.faces) }, spots, { front: front.drawn, side: front.clean, back: behind === 'uni' ? main : back?.drawn ?? front.clean, rear: back?.clean ?? front.clean, ground: main }, size);
       const { dessin: { k: scale, axe, lignes }, profil: _, ...cut } = fiche;
-      return { calage: { k: scale, axe, lignes }, dosLu: Boolean(rear), geo: made.geo, sheet, toile: made.toile, tombe: made.tombe, fiche: cut, teintes: tones.slice(0, 3), bas: seen.legs && { hex: seen.legs.hex, court: seen.legs.court } };
+      return { calage: { k: scale, axe, lignes }, plat: { ...made.plat, k: scale }, dosLu: Boolean(rear), geo: made.geo, sheet, toile: made.toile, tombe: made.tombe, fiche: cut, teintes: tones.slice(0, 3), bas: seen.legs && { hex: seen.legs.hex, court: seen.legs.court } };
     },
   };
 }

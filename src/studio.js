@@ -4,6 +4,7 @@ import { parseClips } from './body/clips.js';
 import { createMannequin } from './body/mannequin.js';
 import { createDirector } from './body/motion.js';
 import { PARADE, PASSAGES } from './collection.js';
+import { hexOf } from './config.js';
 import { loadGeometry } from './core/geometry.js';
 import { createRenderer } from './core/renderer.js';
 import { clamp, lerp } from './core/sdf.js';
@@ -90,7 +91,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
   // `override` : tenue prêtée à un export, sans toucher à la création en cours.
   // `wings` : étape encore à l'écran quand la salle s'éteint pour le grand défilé.
   let override = null, wings = null, boost = false, size = { w: 1, h: 1 }, focus = null;
-  let parade = null;
+  let parade = null, lumineuse = null, cut = null, played = Promise.resolve(true); // la table lumineuse, chargée avec le premier dessin ; de quoi y tailler la dernière tenue dessinée ; la scène en cours
   const { tops } = parts, asked = () => override ?? parade?.look ?? store.get(), patient = createPatience(parts, PASSAGES[0].design), left = createLeft(store), revers = createRevers({ refresh: () => wardrobe.refreshDesign() }), fabrics = createFabrics({ tiles: TILES, drops: DROPS, trims: trimsUrl, load: loadGeometry, refresh: () => wardrobe.refreshDesign(), onMissing(e, ...refused) { emit('error', e); if (refused.length) store.dispatch('refuse', ...refused); } }), look = () => { const right = fabrics.of(patient(asked())), shown = revers.of(right); return shown === right ? right : lined(shown); };
   const wardrobe = createWardrobe({
     ...parts, emit, calm, look,
@@ -120,9 +121,14 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     refit() { rig.to(rig.shot); show.update(0); root.updateMatrixWorld(true); wardrobe.reset(); light.set(...subject(store.get().step)); rig.cut(rig.shot); rig.update(CUT, root.position); },
   });
 
+  /** Taille la tenue portée sur la table lumineuse, puis la coud sur le mannequin. Si la scène se dérobe, elle se tisse comme les autres. */
+  const cutOut = () => {
+    rig.to(rig.shot); wardrobe.settle(); // la vue repart droite, face à la table
+    return lumineuse.play({ garment: wardrobe.garment, over: wardrobe.jacket, cloth: hexOf(look().design.corps), ...cut }).catch((e) => { console.error(e); lumineuse.stop(); return wardrobe.weave(1.7); });
+  };
   let parting = null; // départ du défilé en cours : l'étape suivante attend que la scène soit rendue
   async function enter(step, from) {
-    rig.track(null);
+    lumineuse?.stop(); rig.track(null);
     if (step === PARADE) { wings = from; parade.start(from === 'accueil'); return; }
     if (from === PARADE) { const left = parade.leave().finally(() => { if (parting === left) parting = null; }); parting = left; }
     if (parting) { await parting; if (store.get().step !== step) return; }
@@ -143,6 +149,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     tops.open(type).then(() => { if (asked().design.type === type) redesign(store.get(), store.get()); }).catch((e) => { report(e); store.dispatch('refuse', 'type', type, wardrobe.garment.type, wardrobe.port, left.all); });
   }
   function redesign(state, before) {
+    lumineuse?.stop();
     if (tops.has(state.design.type) && !tops.get(state.design.type)) { fetchTop(state.design.type); return; }
     // Une tenue importée ancienne renvoie à une plus récente : c'est la pièce portée qui compte, pas son nom.
     const { design, step } = state, changedType = parts.garments[design.type] !== wardrobe.garment, part = PARTS.find((k) => design[k] !== before.design[k]);
@@ -150,7 +157,12 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     if (changedType || Object.keys({ ...before.design, ...design }).some((k) => k !== 'zones' && design[k] !== before.design[k])) wardrobe.refreshDesign();
     wardrobe.refreshPlacements();
     if (!wardrobe.dressed || step !== before.step || (step !== 'tenue' && step !== 'defile')) return;
-    if (changedType) wardrobe.weave(1.7); else if (part) wardrobe.wrap(part);
+    if (changedType) {
+      // D'elle-même, la scène ne se joue qu'une fois : annuler puis rétablir tisse la tenue comme les autres.
+      const first = cut?.play && cut.type === design.type && lumineuse && !calm && step === 'tenue';
+      cut = cut && { ...cut, play: false };
+      if (first) played = cutOut(); else wardrobe.weave(1.7);
+    } else if (part) wardrobe.wrap(part);
   }
   function react(state, before) {
     if (state.logo !== before.logo || state.design.finition !== before.design.finition) wardrobe.showLogo({ play: state.step === 'logo' && before.step === 'logo' }).catch(report);
@@ -180,7 +192,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     timeline.update(dt);
     const made = hoop.update(dt, boost);
     if (made) emit('points', made);
-    rig.track(atHoop ? frameHoop() : step === 'exemples' ? frameRack() : null);
+    rig.track(atHoop ? frameHoop() : step === 'exemples' ? frameRack() : lumineuse?.shot ?? null);
     show.update(dt, !override && step === 'tenue');
     if (!override) parade.update(dt);
     // Les stations voisines ne doivent pas entrer dans le champ en vue de profil.
@@ -193,7 +205,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     pins.update(wardrobe.garment, chosen && wardrobe.garment.stretched(chosen));
     tailor.update(atBench(), document.body.dataset.vue === 'rendu'); // le rendu réaliste photographie la tenue, pas ses épingles
     if (step === 'exemples') rack.update(dt);
-    light.set(...subject(step).map((v, i) => damp(light.getComponent(i), v, 3.4, dt)));
+    light.set(...(lumineuse?.focus ?? subject(step)).map((v, i) => damp(light.getComponent(i), v, 3.4, dt)));
     stage.light(light.x, light.y, light.z);
     rig.update(dt, root.position);
     stage.animate(calm ? 0 : dt, step, runway.open, rig.camera, rig.camera.aspect);
@@ -223,8 +235,25 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     get fetching() { const { design } = asked(); return isFetching(parts, design) || fabrics.waits(design); },
     /** Salle affichée : celle du passage pendant le grand défilé, celle du visiteur sinon. */
     get decor() { return parade.look?.set ?? store.get().set; },
-    /** Habille le mannequin d'une tenue cousue d'après un dessin. @param {{ geo: object, model: object, bas: object|null }} piece */
-    wearDrawing(piece) { store.dispatch('setDesign', parts.imported.add(piece)); },
+    /**
+     * Habille le mannequin d'une tenue cousue d'après un dessin.
+     * @param {{ geo: object, model: object, bas: object|null }} piece @param {{ plat: object, view: HTMLCanvasElement, mask: Uint8Array, wide: number, play: boolean }} [dessin] de quoi la tailler sur la table lumineuse ; `play` : la montrer tout de suite
+     * @returns {Promise<boolean>} tenue quand la tenue est entière sur le mannequin
+     */
+    wearDrawing(piece, dessin = null) {
+      const design = parts.imported.add(piece);
+      cut = dessin && { ...dessin, type: design.type }; played = Promise.resolve(true);
+      store.dispatch('setDesign', design);
+      return played;
+    },
+    /** La table lumineuse (lumineuse/scene.js), si elle est chargée. */
+    get lumineuse() { return lumineuse; },
+    /** @param {(studio: object) => Promise<object>} create */
+    async light(create) { lumineuse ??= await create({ ...parts, emit }); return lumineuse; },
+    /** La tenue portée peut-elle repasser sur la table ? */
+    get recuts() { return Boolean(lumineuse && !calm && cut && cut.type === store.get().design.type); },
+    /** Rejoue la coupe de la tenue portée. */
+    recut() { if (this.recuts && store.get().step === 'tenue' && wardrobe.dressed) played = cutOut(); return played; },
     goToPassage: parade.goTo,
     replay: () => wardrobe.showLogo({ play: true }).catch(report),
     focusExample(id) { focus = id; rack.hover(id); },
@@ -235,7 +264,7 @@ export async function createStudio({ canvas, store, emit, calm = false, renderer
     render(camera = rig.camera) { renderer.render(scene, camera); },
     // Prête le plateau à un export, puis rend la création en cours.
     async borrow(next, work) {
-      await recast.settled();
+      lumineuse?.stop(); await recast.settled();
       const before = { x: root.position.x, z: root.position.z, dressed: wardrobe.dressed };
       revers.reset(); override = { ...store.get(), ...next };
       dark.mesh.visible = false; // la salle peut finir de se rallumer après le défilé

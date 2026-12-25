@@ -60,16 +60,18 @@ const atHome = () => store.get().step === HOME;
 const loadFaces = (faces) => Promise.all(faces.map((f) => document.fonts.load(f, 'Prêt à vivre 0123').catch((e) => console.error(e))));
 // Pendant la fabrication d'un fichier, la scène est prêtée : rien ne doit changer l'état.
 const filming = () => shell.dialog.open;
+// La table lumineuse taille une tenue : on regarde.
+const cutting = () => Boolean(house.studio?.lumineuse?.playing);
 // Pendant qu'on taille un dessin, la scène attend derrière la table.
-const busy = () => filming() || Boolean(house.table?.opened) || Boolean(house.cloth?.opened) || house.held;
+const busy = () => filming() || Boolean(house.table?.opened) || Boolean(house.cloth?.opened) || house.held || cutting();
 const addressOf = (step) => (step === HOME ? location.pathname + location.search : `#${step}`);
 const once = (make) => { let made = null; return () => (made ??= make().catch((e) => { made = null; throw e; })); };
 
-const panels = {}, house = { entrance: null, studio: null, table: null, building: false, urgent: false, held: false };
+const panels = {}, house = { entrance: null, studio: null, table: null, legende: null, building: false, urgent: false, held: false };
 const renderer = openRenderer(), theatre = renderer && createTheatre({ renderer, home: atHome });
 let turns = 0, target = HOME, drawSpools = () => {};
 const loop = theatre && createFrameLoop({
-  studio: theatre, insets: () => shell.insets(store.get().step), pickers: () => panels[store.get().step]?.spools ?? [], drawSpools: (p) => drawSpools(p), steady: () => !house.building && house.view?.mode !== 'rendu',
+  studio: theatre, insets: () => (cutting() ? house.legende.insets() : shell.insets(store.get().step)), pickers: () => panels[store.get().step]?.spools ?? [], drawSpools: (p) => drawSpools(p), steady: () => !house.building && house.view?.mode !== 'rendu',
 });
 
 function openRenderer() { try { return createRenderer(shell.canvas); } catch (e) { console.error(e); return null; } }
@@ -128,12 +130,26 @@ async function useFile(file) {
   go('logo');
 }
 
+// La table lumineuse se charge pendant que le visiteur choisit son dessin. Sans elle, la tenue se tisse comme les autres.
+const openLight = once(async () => {
+  const [{ createLumineuse }, { createLegende }] = await Promise.all([import('./lumineuse/scene.js'), import('./lumineuse/legende.js')]);
+  house.legende ??= createLegende({ root: document.getElementById('atelier'), onSkip: () => house.studio.lumineuse?.stop() });
+  await house.studio.light(createLumineuse);
+});
+/** Une phrase de la scène, ou `null` quand elle est finie. */
+function narrate(mot) {
+  const held = document.activeElement ?? document.body;
+  if (mot) house.view.setMode('matiere');
+  house.legende.say(mot); loop.measure();
+  if (!mot) keepFocus(held);
+}
 // Table de coupe : chargée à la première demande, comme les toiles qu'elle retaille.
 const openTable = once(async () => {
   const { createTable } = await import('./dessin/table.js');
+  if (!calm) openLight().catch((e) => console.error(e));
   house.table = createTable({
     host: document.body, studio: house.studio, small: mobile, onOpen: () => loop.pause(), onClose: () => loop.resume(),
-    onWorn: () => { store.dispatch('set', { tab: 'couleurs' }); house.studio.rig.to('tenue'); shell.notify('Votre dessin est sur le mannequin. Changez ses couleurs, sa matière et sa griffe.'); },
+    onWorn: async (done) => { store.dispatch('set', { tab: 'couleurs' }); house.studio.rig.to('tenue'); if ([null, document.body].includes(document.activeElement)) focusTitle(); else keepFocus(document.activeElement); await done; if (store.get().step === 'tenue') shell.notify('Votre dessin est sur le mannequin. Changez ses couleurs, sa matière et sa griffe.'); },
   });
 });
 /** Ouvre la table de coupe dans l'atelier, avec le dessin s'il est déjà choisi. */
@@ -231,13 +247,16 @@ function createDownloader(studio, onStart) {
 // Si le bouton actif vient de disparaître, le clavier et le lecteur d'écran repartent du titre.
 function keepFocus(held) {
   if (held === document.body || (held.isConnected && !held.closest('[inert]') && held.checkVisibility({ visibilityProperty: true }))) return;
+  focusTitle();
+}
+function focusTitle() {
   const title = document.querySelector(shell.panel.hidden ? ':is(#accueil, #programme):not([hidden]) :is(h1, .affiche h2)' : '#panneau h2');
   (title ?? shell.canvas).focus({ preventScroll: true });
 }
 
 // L'atelier : scène, panneaux et réglages, reliés à l'état une fois montés.
 async function mountStudio() {
-  const hooks = { progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), passage: (p) => { programme.update(p); shell.update(shown(store.get()), windowMode.camera); }, dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
+  const hooks = { table: narrate, progress: shell.progress, logo: (v) => panels.logo?.onLogo(v), points: () => sound.play('point'), sound: (name) => sound.play(name), error: (e) => shell.notify(e.message), passage: (p) => { programme.update(p); shell.update(shown(store.get()), windowMode.camera); }, dressed: () => { const { design, logoId } = store.get(); if (!logoId) store.dispatch('selectLogo', design.zones[0] ?? null); } };
   const studio = await createStudio({ canvas: shell.canvas, renderer, store, calm, pause: breathe, emit: (name, value) => hooks[name]?.(value) });
   const windowMode = createWindowMode({
     rig: studio.rig, canvas: shell.canvas, onChange: () => syncWindow(),

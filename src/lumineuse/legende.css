@@ -1,0 +1,14 @@
+/* La table lumineuse prend tout l'écran : le panneau et les outils attendent la fin de la coupe. */
+body[data-coupe] :is(#panneau, .vue, .ruban, .outils) { visibility: hidden; }
+.legende { position: fixed; z-index: 6; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 40px 20px calc(var(--pied) + env(safe-area-inset-bottom) + 8px); color: #ffe9e3; background: linear-gradient(transparent, rgb(18 10 24 / 0.72) 52%); pointer-events: none; }
+.legende[hidden] { display: none; }
+.legende .mot { max-width: 24ch; min-height: 2.6em; display: grid; align-items: center; font-family: var(--main, inherit); font-size: 1.16rem; line-height: 1.3; text-wrap: balance; animation: legende-mot 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.legende .bouton { --ton: #ffe9e3; flex: none; min-height: 44px; color: #ffe9e3; pointer-events: auto; }
+.legende :focus-visible { outline: 2px solid #ffe9e3; outline-offset: 2px; box-shadow: none; }
+@keyframes legende-mot { from { opacity: 0; transform: translateY(10px); } }
+
+@media (min-width: 900px) {
+  .legende { padding: 70px clamp(28px, 5vw, 84px) calc(var(--pied) + 26px); }
+  .legende .mot { max-width: none; font-size: 1.7rem; }
+}
+@media (orientation: landscape) and (max-height: 500px) { .legende { padding: 26px 16px 24px; } .legende .mot { max-width: none; min-height: 0; font-size: 1rem; } }

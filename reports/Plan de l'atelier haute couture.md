@@ -2,7 +2,7 @@
 
 Une personne importe un dessin ou la photo d'une tenue. L'atelier en tire un patron, le coud sous ses yeux et l'habille sur un mannequin de vitrine sans visage. Elle ajuste ensuite la tenue à la main, la fait défiler et repart avec ses fichiers.
 
-État au 23 décembre 2026 : étapes 0, 1, 3, 4 et 6 faites, étape 2 commencée avec une première robe. Les vêtements, la ceinture et les chaussures sont maintenant fabriqués dans Blender, d'après les mesures du [rapport sur les vêtements réels](Vêtements%20réels%20sur%20mannequins.md).
+État au 23 décembre 2026 : étapes 0, 1, 3, 4 et 6 faites, étape 2 commencée avec une première robe, étape 7 commencée avec la table lumineuse. Les vêtements, la ceinture et les chaussures sont maintenant fabriqués dans Blender, d'après les mesures du [rapport sur les vêtements réels](Vêtements%20réels%20sur%20mannequins.md).
 
 ## Ce que l'atelier sait déjà faire, et ce qui manque
 
@@ -215,9 +215,34 @@ Le texte d'origine de l'étape :
 - **Finitions** : volants, nœuds, boutons, fermetures, surpiqûres, perles et sequins, plus la broderie et les logos existants.
 - Annuler, rétablir et comparer deux versions.
 
-### 7. La scène et ce que l'on emporte (taille : moyenne)
+### 7. La scène et ce que l'on emporte (taille : moyenne) : commencée
 
-- **La table lumineuse** : le dessin s'y pose, les coutures s'y tracent, les ciseaux découpent les pièces, qui s'envolent et se cousent sur le mannequin. Les ciseaux, le fil et les bobines existent déjà ; la table et l'animation des ciseaux sont à créer.
+Fait, la table lumineuse :
+
+- au premier « Coudre la tenue » d'un dessin ou d'une photo, le dessin se pose sur le verre éclairé, un fil trace les coutures, les ciseaux suivent le trait, le papier devient étoffe, puis les pièces s'envolent, s'enroulent autour du mannequin et se cousent ;
+- c'est la vraie tenue qui vole, pas une image : à la dernière seconde, elle est exactement celle que l'on ajuste ensuite ;
+- la table, le papier, les plombs et les gestes des ciseaux sont faits dans Blender ;
+- la scène dure treize secondes ; on la passe d'un bouton ou avec Échap, on la rejoue avec « Revoir la coupe », et elle ne se joue pas si l'appareil demande moins d'animations ;
+- au passage, un défaut ancien corrigé : le bas des manches dessinées n'était pas repris sur le tissu.
+
+Contrôles passés le 23 décembre 2026 :
+
+- scène filmée image par image avec un dessin à plat, un dessin technique, un croquis au trait, un ensemble avec pantalon et une photo sur ordinateur ; dessin à plat et dessin technique au format téléphone, debout, et couché pour le second ;
+- `scripts/lumineuse.mjs` : scène jouée en entier, passée, revue, puis dérangée (image exportée, couleur changée, étape changée, annuler et rétablir) ; il n'en reste rien ensuite et le clavier ne se perd pas ;
+- les autres parcours repassés : import de dessins (vidéo, photo réaliste et changement de silhouette compris), commandes de la vue 3D, parcours général et essayage ;
+- fluidité sur ordinateur : 60 images par seconde du tracé à l'envol, 56 pendant la couture ; processeur ralenti pour simuler un téléphone : 57 pendant le tracé et la coupe, 37 à l'envol, 14 pendant la seconde de couture, contre 19 dans l'atelier avec la même robe, sans la scène ;
+- 1 184 tests, 95 % des lignes couvertes, construction.
+
+Pas encore vérifié : la scène sur un vrai téléphone.
+
+Limites connues :
+
+- quand la tenue arrive, l'image s'arrête un instant (0,8 seconde sur ordinateur, deux à trois secondes sur le téléphone simulé) ; c'est pareil sans la table ;
+- sur le téléphone simulé, la fin de la scène reste sous la cible de 30 images par seconde, comme l'atelier avec les tenues lourdes ;
+- la table taille la tenue vue de face : le dos se découpe d'après la même silhouette.
+
+Reste à faire dans cette étape :
+
 - **Carnet de créations** gardé sur l'appareil, avec versions.
 - **Patron PDF à l'échelle 1** avec marges de couture et métrage, présenté comme indicatif.
 - Accueil et textes revus : « Votre création prend vie ». Le logo devient une finition parmi d'autres.

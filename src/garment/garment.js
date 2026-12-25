@@ -315,6 +315,8 @@ export function createGarment(type, geo, mannequin) {
     for (let k = 0; k < 4; k++) { const w = skinWeight[4 * i + k] / 255, o = skinIndex[4 * i + k] * 16; if (w) for (let c = 0; c < 9; c++) turned[c] += w * m[o + c + Math.floor(c / 3)]; }
     return turned;
   };
+  let asleep = false; // hors de la vue : le tissu garde sa forme, sans être simulé
+  let bend = null; // un geste qui emporte la pièce loin du corps (lumineuse/envol.js)
   const upload = () => {
     const { pos, normal, crease } = cloth, P = aPos.array, N = aNor.array, F = aFold.array;
     for (let i = 0; i < count; i++) {
@@ -322,6 +324,7 @@ export function createGarment(type, geo, mannequin) {
       for (let k = 0; k < 3; k++) { P[d + k] = pos[s + k] + normal[s + k] * o; N[d + k] = normal[s + k] * f; }
       F[i] = Math.min(1, staticFold[si] + crease[si] * 0.65);
     }
+    bend?.(P, N);
     aPos.needsUpdate = aNor.needsUpdate = aFold.needsUpdate = true;
     for (let i = 0; i < buttons.count; i++) {
       const [a, b, c] = [0, 1, 2].map((k) => seen[3 * i + k] * 3);
@@ -427,8 +430,14 @@ export function createGarment(type, geo, mannequin) {
     setPlacements(placements, picked) { place(uniforms, placements.map(stretched), picked, layout); },
     setReveal(y) { uniforms.uReveal.value = y; const done = y > 1.6; mesh.castShadow = done; showCollar(group.visible && y > 1.47); buttons.visible = finery.group.visible = done; },
     reset() { skinTargets(posed(colliders, mannequin.bones)); cloth.reset(); upload(); },
+    /** Déplace les points affichés, image après image, sans toucher au tissu simulé. @param {((position: Float32Array, normal: Float32Array) => void)|null} move */
+    set bend(move) { bend = move; },
+    /** Suspend le calcul du tissu tant qu'on ne voit pas la pièce tomber. @param {boolean} on */
+    set asleep(on) { asleep = on; },
+    /** Remet à l'écran le tissu là où il est simulé. */
+    refresh() { upload(); },
     /** @param {number} dt @param {(x: number, z: number) => number} [ground] hauteur du sol, pour une pièce qui le touche @param {number} [passes] finesse du calcul (voir cloth.js) */
-    step(dt, ground, passes) { const cols = posed(colliders, mannequin.bones); skinTargets(cols); cloth.step(dt, cols, model.floor ? ground : null, passes); upload(); },
+    step(dt, ground, passes) { if (asleep) { if (mesh.visible) upload(); return; } const cols = posed(colliders, mannequin.bones); skinTargets(cols); cloth.step(dt, cols, model.floor ? ground : null, passes); upload(); },
     /** Façon dont la pièce est taillée et posée en ce moment : change avec la coupe, le porté et le corps. */
     get fit() { return fit; },
     /** Le tissu à sa place au repos, sur la silhouette du moment. */

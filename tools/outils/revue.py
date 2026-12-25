@@ -33,7 +33,7 @@ def portraits(groups, folder, side=560, samples=48):
     for name, group in groups.items():
         for o in objects:
             o.hide_render = o not in group
-        points = np.concatenate([np.array([v.co for v in o.data.vertices]) for o in group])
+        points = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in group])
         low, high = Vector(points.min(0)), Vector(points.max(0))
         centre, size = (low + high) / 2, (high - low).length
         lamps = [lamp('LGT_Key', (-1.1 * size, -1.3 * size, 1.5 * size), size * 1.1, 55 * size * size), lamp('LGT_Rim', (1.4 * size, 1.2 * size, 1.1 * size), size * .5, 45 * size * size, (1, .86, .7)), lamp('LGT_Fill', (1.6 * size, -1.2 * size, .3 * size), size * 1.4, 12 * size * size, (.8, .88, 1))]

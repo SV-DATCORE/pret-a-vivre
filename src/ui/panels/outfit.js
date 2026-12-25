@@ -130,7 +130,7 @@ function createLettering({ store }) {
 function createDrawing({ draw, studio, store }) {
   const canvas = studio.renderer.domElement, compare = createCompare({ studio, canvas, onClose: () => label() }), beside = button('', () => (compare.on ? compare.close() : compare.open(MODELS[store.get().design.type].planche)) || label(), 'discret');
   const label = () => { beside.textContent = compare.on ? 'Fermer la comparaison' : 'Comparer au dessin'; };
-  const image = h('img', { alt: 'Votre dessin' }), worn = h('div', { class: 'dessin-porte', hidden: true }, image, h('div', {}, beside, button('Retoucher la coupe', () => { compare.close(); draw(); }, 'discret')));
+  const again = button('Revoir la coupe', () => { compare.close(); studio.recut(); }, 'discret'), image = h('img', { alt: 'Votre dessin' }), worn = h('div', { class: 'dessin-porte', hidden: true }, image, h('div', {}, beside, button('Retoucher la coupe', () => { compare.close(); draw(); }, 'discret'), again));
   label();
   const ask = button('Coudre d’après mon dessin', () => draw(), 'clair');
   return {
@@ -138,7 +138,7 @@ function createDrawing({ draw, studio, store }) {
     update({ type }, step, before) {
       const drawn = isImported(type), { vignette } = MODELS[type];
       if (compare.on && (step !== 'tenue' || (before && before.design.type !== type))) compare.close({ frame: false });
-      worn.hidden = !drawn; ask.hidden = drawn;
+      worn.hidden = !drawn; ask.hidden = drawn; again.hidden = !studio.recuts;
       if (drawn && image.getAttribute('src') !== vignette) image.src = vignette;
     },
   };

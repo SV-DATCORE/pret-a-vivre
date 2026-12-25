@@ -46,7 +46,7 @@ L'atelier s'ouvre sur <http://localhost:5199>.
 | `npm run mannequin` | Façonne de nouveau le corps dans Blender (`tools/mannequin/mannequin.bin`) ; enchaîner avec `npm run bake` |
 | `npm run couture` | Recoud tous les vêtements, la ceinture, les chaussures et les tissus dans Blender (`tools/couture/couture.bin`) ; enchaîner avec `npm run bake` |
 | `npm run mouvements` | Anime de nouveau dans Blender les marches, les tours, les poses et les danses (`src/assets/mouvements.bin`) |
-| `npm run outils` | Modélise de nouveau les outils de couture dans Blender (`src/assets/accessoires.glb`) |
+| `npm run outils` | Modélise de nouveau dans Blender les outils de couture (`src/assets/accessoires.glb`), la table lumineuse et ses gestes (`src/assets/table.glb`) et la lumière du studio |
 
 `dist/` est un site statique : n'importe quel hébergeur convient. La caméra et l'inclinaison du téléphone demandent une adresse en HTTPS.
 
@@ -63,6 +63,7 @@ L'atelier s'ouvre sur <http://localhost:5199>.
 | `src/versions/` | Comparer deux versions d’une tenue : ce qui change, les deux photos et le fil qui les sépare |
 | `src/forge/` | Prépare les pièces cousues dans Blender pour l'application : ourlets, poids, place sur la feuille |
 | `src/dessin/` | D’un dessin ou d’une photo à une tenue : détourage, couleurs, repères, fiche de coupe, recoupe et teinture d’une toile, dans un fil séparé (`ouvrier.js`) ; table de coupe et comparateur |
+| `src/lumineuse/` | La table lumineuse : pièces posées sur le dessin (`contours.js`), déroulé (`deroule.js`), envol (`envol.js`), laçage (`lacage.js`), papier, fils, meuble et phrases |
 | `src/logo/` | Lecture du fichier, réduction des couleurs, programme de broderie |
 | `src/monde/` | La visite : tableaux, robes et soie, fil, voyage, gestes et légendes |
 | `src/scene/` | Caméra de l’atelier, tambour, portant, podium, lumière et outils de couture |
@@ -128,12 +129,22 @@ Blender ne tourne pas dans un navigateur : une tenue importée est donc retaill�
 
 Le dos est supposé, sauf si on donne son dessin. Un drapé ou une coupe asymétrique est simplifié, et l'atelier le dit. Les tests vérifient que la silhouette cousue recouvre celle du dessin à 90 % ou plus.
 
+### La table lumineuse
+
+Au premier « Coudre la tenue » d'un dessin, la tenue est taillée sous les yeux du visiteur avant d'arriver sur le mannequin : treize secondes, que l'on passe d'un bouton ou avec Échap. « Revoir la coupe » la rejoue. Une retouche du même dessin se tisse sans repasser par la table, et la scène ne se joue pas quand le système demande moins d'animations.
+
+- La table, la feuille qui se pose, les plombs, les ciseaux et leurs gestes viennent de Blender (`tools/outils/table.py` et `gestes.py`) : `src/assets/table.glb` contient aussi les courbes, relues par `deroule.js`.
+- `couture.js` garde la place de chaque point du tissu sur le dessin ; `contours.js` en tire le trait de coupe et les coutures, en suivant le dessin.
+- `envol.js` déplace le vrai tissu de la tenue, pièce par pièce, de la table au corps ; à la fin, il rend exactement la tenue simulée.
+- Tant que la tenue est sur la table, le calcul du tissu est suspendu ; les matières se préparent avant la première image.
+
 ### Les outils de couture et la lumière
 
 Ciseaux, aiguille, dé, bobines, épingles, coussin, mètre ruban, craie, fer et machine à coudre sont modélisés dans Blender 5.3 par `tools/outils/` : `petits.py` et `machine.py` pour les formes, `matieres.py` pour les matières, `fabrique.py` pour cuire textures et ombres dans `src/assets/accessoires.glb`. `lumiere.py` calcule le panorama du studio, `src/assets/atelier.exr`, qui éclaire l’atelier et le rendu réaliste.
 
 ```bash
 npm run outils
+node scripts/outils.mjs table vues     # la table seule, avec des vues de contrôle
 ```
 
 ### Les mouvements
@@ -158,6 +169,7 @@ node scripts/placement.mjs captures
 node scripts/telecharge.mjs captures
 node scripts/telecharge.mjs captures http://localhost:5199/ tailleur,plissee   # image, modèle 3D et fiche de tenues du vestiaire
 node scripts/dessin.mjs captures                              # tout l'import ; ajouter l'adresse puis des noms de cas pour n'en jouer que quelques-uns
+node scripts/lumineuse.mjs captures                           # la table lumineuse jouée en entier, passée, revue, dérangée, sur ordinateur et téléphone
 node scripts/essayage.mjs captures                            # chaque pièce du vestiaire choisie, annulée, gardée, partagée ; 390 844 pour un téléphone
 node scripts/vestiaire.mjs captures                           # les tenues de référence, de face, de trois quarts, de profil et de dos
 node scripts/percees.mjs captures                             # ni corps, ni soulier, ni tissu de dessous ne doit percer, à l'arrêt comme en marche

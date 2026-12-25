@@ -18,7 +18,8 @@ const table = (page) => page.locator('.table-coupe'), design = (page) => page.ev
 const open = async (page) => { await page.locator('.dessin-porte button:has-text("Retoucher la coupe"), button:has-text("Coudre d’après mon dessin")').filter({ visible: true }).first().click(); await page.waitForSelector('.table-coupe[open]'); };
 const shown = (page) => page.waitForSelector('.tc-travail:not([hidden])', { timeout: 30000 });
 const give = async (page, name) => { await table(page).locator('input[type=file]').setInputFiles(drawing(name)); await shown(page); await settledTable(page); await page.waitForTimeout(300); };
-const sew = async (page) => { await page.getByRole('button', { name: 'Coudre la tenue' }).click(); await page.waitForFunction(() => !document.querySelector('.table-coupe').open && !window.studio.timeline.busy, null, { timeout: 45000 }); await page.waitForTimeout(500); };
+// La table lumineuse a son propre contrôle (lumineuse.mjs) : ici, on la passe.
+const sew = async (page) => { await page.getByRole('button', { name: 'Coudre la tenue' }).click(); await page.waitForFunction(() => !document.querySelector('.table-coupe').open, null, { timeout: 45000 }); if (await page.evaluate(() => window.studio.lumineuse?.playing)) await page.keyboard.press('Escape'); await page.waitForFunction(() => !window.studio.lumineuse?.playing && !window.studio.timeline.busy, null, { timeout: 45000 }); await page.waitForTimeout(500); };
 const pin = (page, name) => page.getByRole('button', { name: new RegExp(`^${name}`) }), hem = (page) => page.locator('#tc-longueur').inputValue().then(Number);
 
 const settledTable = (page) => page.waitForFunction(() => document.querySelector('.tc-attente').hidden && document.querySelector('.tc-dessin').getAttribute('aria-busy') !== 'true', null, { timeout: 20000 });
